@@ -92,6 +92,59 @@ class VerifyingEmailTest {
         assertEquals(Result.OK, service.verify(1, newCode, START.plusMinutes(3)));
     }
 
+    /** Review of section 3 (issue #2): a code cannot be guessed by trying every number. */
+    @Test
+    void fifthWrongCodeEndsTheCode() {
+        String code = service.sendCode(1, START);
+        String wrong = code.equals("000000") ? "111111" : "000000";
+        for (int i = 1; i <= 4; i++) {
+            assertEquals(Result.WRONG, service.verify(1, wrong, START.plusSeconds(i)), "wrong try " + i);
+        }
+        assertEquals(Result.TOO_MANY, service.verify(1, wrong, START.plusSeconds(5)));
+        // Even the right code no longer works.
+        assertEquals(Result.EXPIRED, service.verify(1, code, START.plusSeconds(6)));
+    }
+
+    @Test
+    void fourWrongCodesThenTheRightOneStillWorks() {
+        String code = service.sendCode(1, START);
+        String wrong = code.equals("000000") ? "111111" : "000000";
+        for (int i = 1; i <= 4; i++) {
+            service.verify(1, wrong, START.plusSeconds(i));
+        }
+        assertEquals(Result.OK, service.verify(1, code, START.plusSeconds(5)));
+    }
+
+    @Test
+    void endedCodeStillCountsForTheResendLimitAndANewCodeStartsFresh() {
+        String code = service.sendCode(1, START);
+        String wrong = code.equals("000000") ? "111111" : "000000";
+        for (int i = 1; i <= 5; i++) {
+            service.verify(1, wrong, START.plusSeconds(i));
+        }
+        // Using up a code does not let the next one be sent early.
+        assertEquals(Result.TOO_SOON, service.resend(1, START.plusSeconds(59)));
+        assertEquals(Result.SENT, service.resend(1, START.plusSeconds(60)));
+
+        // The new code gets its own 5 tries.
+        String newCode = service.getCode(1).getCode();
+        String newWrong = newCode.equals("000000") ? "111111" : "000000";
+        for (int i = 1; i <= 4; i++) {
+            assertEquals(Result.WRONG, service.verify(1, newWrong, START.plusSeconds(60 + i)));
+        }
+        assertEquals(Result.OK, service.verify(1, newCode, START.plusSeconds(65)));
+    }
+
+    @Test
+    void wrongTriesAreCountedPerUser() {
+        service.sendCode(1, START);
+        String code2 = service.sendCode(2, START);
+        for (int i = 1; i <= 5; i++) {
+            service.verify(1, "x", START.plusSeconds(i));
+        }
+        assertEquals(Result.OK, service.verify(2, code2, START.plusSeconds(6)));
+    }
+
     /** 3c-U9 */
     @Test
     void codesForDifferentUsersDoNotMix() {

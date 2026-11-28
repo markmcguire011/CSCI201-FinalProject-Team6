@@ -33,6 +33,10 @@ public class VerifyServlet extends BaseServlet {
     public static final String WRONG_CODE = "That code is not right. Check the email and try again.";
     public static final String EXPIRED_CODE = "This code expired. Send a new one.";
     public static final String NO_CODE = "Send a new code to continue.";
+    public static final String TOO_MANY_WRONG = "Too many wrong codes. Send a new one.";
+
+    /** One service for the whole app, so wrong tries are counted in one place. */
+    private static EmailVerificationService shared;
 
     private transient UserDAO users;
     private transient EmailVerificationService verification;
@@ -88,6 +92,8 @@ public class VerifyServlet extends BaseServlet {
                 return;
             case EXPIRED:
                 throw new ValidationException(EXPIRED_CODE);
+            case TOO_MANY:
+                throw new ValidationException(TOO_MANY_WRONG);
             case NO_CODE:
                 throw new ValidationException(NO_CODE);
             default:
@@ -120,8 +126,16 @@ public class VerifyServlet extends BaseServlet {
         return user;
     }
 
-    /** The service the app uses: codes are saved in verification_codes and sent by email. */
-    static EmailVerificationService defaultService(UserDAO users) {
+    /**
+     * The service the app uses: codes are saved in verification_codes and sent by email.
+     * RegisterServlet and VerifyServlet share the same one.
+     */
+    static synchronized EmailVerificationService defaultService(UserDAO users) {
+        if (shared == null) shared = newService(users);
+        return shared;
+    }
+
+    private static EmailVerificationService newService(UserDAO users) {
         VerificationDAO dao = new VerificationDAO();
         CodeStore store = new CodeStore() {
             @Override
