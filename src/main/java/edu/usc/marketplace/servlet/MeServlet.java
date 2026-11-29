@@ -1,6 +1,7 @@
 package edu.usc.marketplace.servlet;
 
 import edu.usc.marketplace.dao.MessageDAO;
+import edu.usc.marketplace.dao.NotificationDAO;
 import edu.usc.marketplace.dao.UserDAO;
 import edu.usc.marketplace.exception.AuthException;
 import edu.usc.marketplace.model.Action;
@@ -19,7 +20,7 @@ import java.util.Map;
 /**
  * GET /api/me: tells the page who is logged in and what they can do (section 4). nav.js calls it on every page.
  *
- * Answers {id, fullName, initials, role, verified, unreadConversations, accessLevel, can}, or 401 "Login required"
+ * Answers {id, fullName, initials, role, verified, unreadConversations, unreadNotifications, accessLevel, can}, or 401 "Login required"
  * for a guest. "can" has one true or false per action, e.g. {"MESSAGE": false, "REPORT": true}; access.js
  * uses it to turn buttons into "Verify your email to continue". The server still checks every request.
  * The user is read from the database each time, so a new login, a verified email or a changed role
@@ -31,6 +32,7 @@ public class MeServlet extends BaseServlet {
 
     private transient UserDAO users;
     private transient MessageDAO messages;
+    private transient NotificationDAO notifications;
 
     /** Used by Tomcat. */
     public MeServlet() {
@@ -46,6 +48,7 @@ public class MeServlet extends BaseServlet {
     public void init() {
         if (users == null) users = new UserDAO();
         if (messages == null) messages = new MessageDAO();
+        if (notifications == null) notifications = new NotificationDAO();
     }
 
     @Override
@@ -63,6 +66,7 @@ public class MeServlet extends BaseServlet {
         body.put("role", user.getRole());
         body.put("verified", user.isVerified());
         body.put("unreadConversations", messages.unreadCount(user.getId()));
+        body.put("unreadNotifications", notifications.unreadCount(user.getId()));
 
         Member member = Member.from(user);
         LocalDateTime now = LocalDateTime.now();

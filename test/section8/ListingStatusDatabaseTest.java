@@ -34,7 +34,7 @@ class ListingStatusDatabaseTest extends ListingDatabaseFixture {
 
     @Test void firstSaleNeedsMessageAndProofAndReopeningKeepsOneInvitation() throws Exception {
         int id = listing("Desk", 50, AVAILABLE);
-        actions.setSaved(buyer, id, true);
+        saved.save(buyer, id);
         messaging.openConversation(buyer, id);
         assertThrows(ValidationException.class, () -> actions.change(seller, id, SOLD, 1, buyer, proof));
         buyerMessaged(id);
@@ -43,7 +43,7 @@ class ListingStatusDatabaseTest extends ListingDatabaseFixture {
         Listing sold = listings.findById(id);
         assertEquals(buyer, sold.getBuyerId().intValue());
         assertArrayEquals(proof.bytes(), Files.readAllBytes(uploads.resolve("private").resolve(sold.getPaymentProofPath())));
-        assertEquals(1, count("SELECT COUNT(*) FROM notifications WHERE type='LISTING_SOLD' AND user_id=2"));
+        assertEquals(1, count("SELECT COUNT(*) FROM notifications WHERE type='SOLD' AND user_id=2"));
         actions.change(seller, id, AVAILABLE, 2, null, null);
         actions.change(seller, id, SOLD, 3, null, null);
         assertEquals(sold.getPaymentProofPath(), listings.findById(id).getPaymentProofPath());

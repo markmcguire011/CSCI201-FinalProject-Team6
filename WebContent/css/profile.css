@@ -108,35 +108,8 @@
   font-size: 14px;
 }
 
-.card-price-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-}
-
 .card-meta {
   margin: 0;
-}
-
-.status-badge {
-  border-radius: 999px;
-  padding: 1px 10px;
-  font-size: 13px;
-  font-weight: 600;
-  background: #ececea;
-  color: var(--muted);
-}
-
-.status-pending {
-  background: #fff4cc;
-  color: #6b5200;
-}
-
-.status-sold {
-  background: #e3f1e8;
-  color: var(--success);
 }
 
 .card-edit {

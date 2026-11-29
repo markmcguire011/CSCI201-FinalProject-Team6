@@ -23,24 +23,29 @@ class ListingPopupActionsDatabaseTest extends ListingDatabaseFixture {
 
     @Test void repeatedSavePreservesTimestampAndRemovalIsAllowedAfterExpiry() throws Exception {
         int id = listing("Desk", 10, PENDING);
-        assertTrue(actions.setSaved(buyer, id, true));
+        saved.save(buyer, id);
         execute("UPDATE saved_listings SET saved_at='2026-01-01 12:00:00'");
-        assertTrue(actions.setSaved(buyer, id, true));
+        saved.save(buyer, id);
         assertEquals(1, count("SELECT COUNT(*) FROM saved_listings WHERE saved_at='2026-01-01 12:00:00'"));
         execute("UPDATE listings SET last_activity_at=NOW()-INTERVAL 61 DAY");
         actions.expireInactiveListings();
-        assertThrows(ConflictException.class, () -> actions.setSaved(buyer, id, true));
-        assertFalse(actions.setSaved(buyer, id, false));
-        assertFalse(actions.setSaved(buyer, id, false));
+        assertThrows(ConflictException.class, () -> saved.save(buyer, id));
+        saved.unsave(buyer, id);
+        saved.unsave(buyer, id);
         assertEquals(0, count("SELECT COUNT(*) FROM saved_listings"));
     }
 
     @Test void removedListingsRejectBothActions() throws Exception {
         int id = listing("Removed", 10, AVAILABLE);
         listings.deleteByAdmin(id);
-        assertThrows(NotFoundException.class, () -> actions.setSaved(buyer, id, true));
+        assertThrows(NotFoundException.class, () -> saved.save(buyer, id));
         assertThrows(NotFoundException.class, () -> messaging.openConversation(buyer, id));
         assertEquals(0, count("SELECT COUNT(*) FROM saved_listings"));
         assertEquals(0, count("SELECT COUNT(*) FROM conversations"));
+    }
+
+    @Test void sellerCannotSaveOwnListing() throws Exception {
+        int id = listing("Mine", 10, AVAILABLE);
+        assertThrows(ForbiddenException.class, () -> saved.save(seller.getId(), id));
     }
 }

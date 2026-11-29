@@ -146,12 +146,24 @@ CREATE TABLE IF NOT EXISTS notifications (
   notification_id  INT AUTO_INCREMENT PRIMARY KEY,
   user_id          INT          NOT NULL,
   type             VARCHAR(30)  NOT NULL,
+  listing_id       INT,
   text             VARCHAR(300) NOT NULL,
   link             VARCHAR(255),
   is_read          BOOLEAN      NOT NULL DEFAULT FALSE,
   created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_notifications_user FOREIGN KEY (user_id) REFERENCES users (user_id)
+  CONSTRAINT fk_notifications_user    FOREIGN KEY (user_id)    REFERENCES users (user_id),
+  CONSTRAINT fk_notifications_listing FOREIGN KEY (listing_id) REFERENCES listings (listing_id),
+  INDEX idx_notifications_recent (user_id, created_at)
 );
+
+-- Databases created before notifications had listing_id: add the column. Does nothing when it is already there.
+SET @add_listing_id = (SELECT IF(COUNT(*) = 0,
+  'ALTER TABLE notifications ADD COLUMN listing_id INT AFTER type, ADD CONSTRAINT fk_notifications_listing FOREIGN KEY (listing_id) REFERENCES listings (listing_id)',
+  'DO 0') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'notifications' AND column_name = 'listing_id');
+PREPARE add_listing_id FROM @add_listing_id;
+EXECUTE add_listing_id;
+DEALLOCATE PREPARE add_listing_id;
 
 -- Durable section 8 events. Reapply this file to an existing marketplace database.
 CREATE TABLE IF NOT EXISTS listing_events (

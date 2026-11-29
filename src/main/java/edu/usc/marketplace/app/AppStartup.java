@@ -2,6 +2,7 @@ package edu.usc.marketplace.app;
 
 import edu.usc.marketplace.dao.Database;
 import edu.usc.marketplace.service.Mailer;
+import edu.usc.marketplace.service.NotificationService;
 import edu.usc.marketplace.storage.FileStorageService;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
@@ -73,6 +74,7 @@ public class AppStartup implements ServletContextListener {
     public void contextDestroyed(ServletContextEvent event) {
         if (listingJobs != null) listingJobs.close();
         edu.usc.marketplace.servlet.MessageSocket.shutdown();
+        NotificationService.shutdown();
         if (db != null) db.shutdown();
         // Unregister the MySQL driver this application loaded, so Tomcat can unload it cleanly.
         ClassLoader appLoader = Thread.currentThread().getContextClassLoader();

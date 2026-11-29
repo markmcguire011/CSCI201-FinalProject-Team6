@@ -3,7 +3,7 @@ const ListingPopup = (() => {
   const label = value => value.charAt(0) + value.slice(1).toLowerCase();
   const url = id => "api/listings/" + encodeURIComponent(id);
   const change = data => window.dispatchEvent(new CustomEvent("marketplace-change", {detail:data}));
-  const save = (id, desired) => Api.post(url(id) + "/saved", {isSaved:desired}, {silent:true});
+  const save = (id, desired) => Api.post("api/saved/" + encodeURIComponent(id), {isSaved:desired}, {silent:true});
 
   function node(tag, text) {
     const el = document.createElement(tag);
@@ -144,6 +144,7 @@ const ListingPopup = (() => {
       });
       actions.append(b);
       if (reason) { b.disabled = true; actions.append(node("span",reason)); }
+      return b;
     }
     if (p.reportReason === "Login required") {
       actions.append(button("Log in to continue", () => signIn(l.id,false))); return;
@@ -155,39 +156,87 @@ const ListingPopup = (() => {
           const result = await Api.post("api/conversations",{listingId:l.id}, {silent:true});
           if (openId === l.id) location.href = Nav.PAGES.messages + "?conversationId=" + result.conversationId;
         });
-        action(data.isSaved ? "Remove from saved" : "Save",p.saveReason,async () => {
+        const saveButton = action(data.isSaved ? "♥ Saved" : "♡ Save",p.saveReason,async () => {
           await save(l.id,!data.isSaved); change({id:l.id});
         });
+        drawHeart(saveButton, data.isSaved, l.title);
       }
     }
     action("Report listing",p.reportReason,() => ReportDialog.open("LISTING",l.id,l.title));
     if (p.canChangeStatus) panel.append(statusForm(data));
   }
 
+  /** Filled heart means saved. */
+  function drawHeart(b, saved, title) {
+    b.classList.add("heart");
+    b.textContent = saved ? "♥ Saved" : "♡ Save";
+    b.setAttribute("aria-pressed", String(saved));
+    b.setAttribute("aria-label", (saved ? "Saved: " : "Save ") + title);
+  }
+
+  /**
+   * The heart on a listing card. l needs listingId, title and isSaved; isSaved is updated after each click.
+   * Guests go to the login page ("Log in to continue."), unverified members to the Verify page.
+   */
+  function heart(l, me, onChange) {
+    const b = button("", async () => {
+      if (!me) { Toast.flash("Log in to continue.", "info"); signIn(l.listingId, false); return; }
+      if (!me.can?.SAVE) { signIn(l.listingId, true); return; }
+      b.disabled = true;
+      try {
+        l.isSaved = (await save(l.listingId, !l.isSaved)).isSaved;
+        drawHeart(b, l.isSaved, l.title);
+        onChange?.(l);
+      } catch (err) { Toast.error(err.message); }
+      finally { b.disabled = false; }
+    });
+    drawHeart(b, l.isSaved, l.title);
+    return b;
+  }
+
+  /**
+   * A listing card (Browse and Saved): photo, title that opens the pop-up, price with a Pending or Sold badge,
+   * and the heart. A card with available === false (Saved page) says "No longer available" and cannot be opened.
+   */
+  function card(l, me, onSavedChange) {
+    const available = l.available !== false;
+    const el = node("article");
+    el.className = "card" + (l.status === "SOLD" && available ? " sold" : "") + (available ? "" : " unavailable");
+    if (l.firstPhotoUrl) {
+      const img = node("img"); img.src = l.firstPhotoUrl; img.alt = ""; img.loading = "lazy"; el.append(img);
+    } else {
+      const empty = node("div", available ? "No photo" : ""); empty.className = "card-placeholder"; el.append(empty);
+    }
+    const body = node("div"); body.className = "card-body";
+    if (available) {
+      const title = button(l.title, () => open(l.listingId, title)); title.className = "listing-open";
+      const price = node("p"); price.className = "card-price-row";
+      const amount = node("span", "$" + l.priceDollars); amount.className = "card-price";
+      price.append(amount);
+      if (l.status === "SOLD" || l.status === "PENDING") {
+        const badge = node("span", label(l.status)); badge.className = "status-badge status-" + l.status.toLowerCase();
+        price.append(badge);
+      }
+      const meta = node("p", [l.category, l.sellerFirstName, new Date(l.createdAt).toLocaleDateString()].join(" · "));
+      meta.className = "card-meta";
+      body.append(title, price, meta);
+    } else {
+      const title = node("p", l.title); title.className = "card-title";
+      const note = node("span", "No longer available"); note.className = "status-badge";
+      body.append(title, note);
+    }
+    if (me?.id !== l.sellerId) body.append(heart(l, me, onSavedChange));
+    el.append(body);
+    return el;
+  }
+
   window.addEventListener("marketplace-change", e => {
     const d = e.detail || {};
     if (openId && (!d.id || (d.id === openId && (!d.version || version == null || d.version > version)))) refresh();
   });
-  let delay = 2000, stopped = false, socket, timer;
-  function connect() {
-    const address = new URL("live",location.href);
-    address.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(address);
-    socket.onopen = () => { delay = 2000; change({}); };
-    socket.onmessage = e => {
-      const event = JSON.parse(e.data);
-      if (["listing.created", "listing.updated", "listing.status"].includes(event.type)) change(event.data);
-      if (event.type === "review.created" || event.type === "rating.updated") change({});
-    };
-    socket.onclose = () => {
-      if (!stopped) { timer = setTimeout(connect,delay); delay = Math.min(8000,delay*2); }
-    };
-  }
-  window.addEventListener("pagehide", () => { stopped = true; clearTimeout(timer); socket?.close(); });
-  window.addEventListener("pageshow", () => { stopped = false; connect(); });
   document.addEventListener("DOMContentLoaded", () => {
     const id = Number(new URLSearchParams(location.search).get("listing"));
     if (Number.isSafeInteger(id) && id > 0) open(id,null);
   });
-  return {open,save,label,signIn};
+  return {open,save,label,signIn,heart,card};
 })();

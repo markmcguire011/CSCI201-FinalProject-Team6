@@ -3,7 +3,9 @@ package edu.usc.marketplace.model;
 /** A row of the notifications table. */
 public class Notification extends BaseEntity {
     private int userId;
+    /** A NotificationType name. Kept as text so an old row with a retired type still loads. */
     private String type;
+    private Integer listingId;
     private String text;
     private String link;
     private boolean read;
@@ -22,6 +24,14 @@ public class Notification extends BaseEntity {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public Integer getListingId() {
+        return listingId;
+    }
+
+    public void setListingId(Integer listingId) {
+        this.listingId = listingId;
     }
 
     public String getText() {

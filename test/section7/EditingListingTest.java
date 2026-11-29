@@ -61,6 +61,7 @@ class EditingListingTest {
     private FakeListingDAO listings;
     private FakePhotoDAO photos;
     private FakeTransactions transactions;
+    private final FakeNotifications notifications = new FakeNotifications();
     private ListingService service;
 
     @BeforeEach
@@ -70,7 +71,8 @@ class EditingListingTest {
         transactions = new FakeTransactions();
         listings.transactions = transactions;
         photos.transactions = transactions;
-        service = new ListingService(listings, photos, new FileStorageService(uploads), transactions);
+        notifications.transactions = transactions;
+        service = new ListingService(listings, photos, new FileStorageService(uploads), transactions, notifications);
 
         Listing l = new Listing();
         l.setId(31);
@@ -148,6 +150,27 @@ class EditingListingTest {
         static Gson gson() {
             return GSON;
         }
+    }
+
+    /** Section 10: the edit reports the old and new row inside its transaction, and pushes only after it commits. */
+    @Test
+    void editReportsThePriceChangeToTheSavers() {
+        notifications.savers = List.of(2, 3);
+        Listing original = listings.stored.get(31);   // the fake updates this object in place, so compare identity
+        service.update(sam, 31, form(86, 87, 88));
+        assertTrue(notifications.changedInTransaction);
+        assertSame(original, notifications.before);
+        assertEquals(30, notifications.after.getPrice());
+        assertEquals(ListingStatus.AVAILABLE, notifications.after.getStatus());
+        assertEquals(List.of(2, 3), notifications.pushed);
+    }
+
+    @Test
+    void failedEditPushesNothing() {
+        notifications.savers = List.of(2);
+        listings.updateResult = false;
+        assertThrows(ConflictException.class, () -> service.update(sam, 31, form(86, 87, 88)));
+        assertEquals(List.of(), notifications.pushed);
     }
 
     /** 7d-U1 */
