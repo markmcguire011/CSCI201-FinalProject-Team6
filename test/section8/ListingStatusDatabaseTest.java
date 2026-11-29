@@ -19,7 +19,7 @@ class ListingStatusDatabaseTest extends ListingDatabaseFixture {
     private final UploadedFile proof = new UploadedFile("receipt.pdf", "%PDF-1.4\nfixture".getBytes(StandardCharsets.US_ASCII));
 
     private void buyerMessaged(int id) throws Exception {
-        int conversation = actions.startConversation(buyer, id);
+        int conversation = messaging.openConversation(buyer, id);
         execute("INSERT INTO messages(conversation_id,sender_id,body) VALUES(?,?,?)", conversation, buyer, "Interested");
     }
 
@@ -35,7 +35,7 @@ class ListingStatusDatabaseTest extends ListingDatabaseFixture {
     @Test void firstSaleNeedsMessageAndProofAndReopeningKeepsOneInvitation() throws Exception {
         int id = listing("Desk", 50, AVAILABLE);
         actions.setSaved(buyer, id, true);
-        actions.startConversation(buyer, id);
+        messaging.openConversation(buyer, id);
         assertThrows(ValidationException.class, () -> actions.change(seller, id, SOLD, 1, buyer, proof));
         buyerMessaged(id);
         assertThrows(ValidationException.class, () -> actions.change(seller, id, SOLD, 1, buyer, null));

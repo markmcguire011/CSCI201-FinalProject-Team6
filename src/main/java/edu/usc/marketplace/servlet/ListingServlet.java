@@ -40,7 +40,7 @@ import java.util.Map;
  * AuthFilter has already refused guests, unverified and suspended accounts for both POSTs (SELL and EDIT_OWN).
  *
  * GET the collection to search, or /{id}/popup for the personalized dialog.
- * POST /{id}/status (multipart), /{id}/saved (desired state), or /{id}/conversation.
+ * POST /{id}/status (multipart) or /{id}/saved (desired state). Message Seller is POST /api/conversations.
  */
 @WebServlet({"/api/listings", "/api/listings/*"})
 @MultipartConfig(maxFileSize = 5 * 1024 * 1024, maxRequestSize = 26 * 1024 * 1024, fileSizeThreshold = 0)
@@ -95,7 +95,7 @@ public class ListingServlet extends BaseServlet {
 
         if (!(SessionUtil.visitor(req) instanceof Member member)) throw new AuthException(SessionUtil.LOGIN_REQUIRED);
 
-        if (!creating && req.getPathInfo().matches("/[0-9]+/(status|saved|conversation)")) {
+        if (!creating && req.getPathInfo().matches("/[0-9]+/(status|saved)")) {
             int id = pathId(req);
             String action = req.getPathInfo().substring(req.getPathInfo().lastIndexOf('/') + 1);
             switch (action) {
@@ -104,7 +104,6 @@ public class ListingServlet extends BaseServlet {
                     if (body.isSaved == null) throw new ValidationException("Choose a saved state.");
                     sendJson(resp, Map.of("isSaved", actions.setSaved(member.getId(), id, body.isSaved)));
                 }
-                case "conversation" -> sendJson(resp, Map.of("conversationId", actions.startConversation(member.getId(), id)));
                 case "status" -> {
                     List<UploadedFile> proof = readPhotos(req, "proof");
                     if (proof.size() > 1) throw new ValidationException("Choose one payment proof.");

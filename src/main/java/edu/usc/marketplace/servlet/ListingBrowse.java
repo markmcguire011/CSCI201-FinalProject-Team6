@@ -104,7 +104,7 @@ final class ListingBrowse {
         Permissions permissions = permissions(viewer, l, isSaved, LocalDateTime.now());
         boolean recorded = permissions.canChangeStatus() && l.getBuyerId() != null;
         List<BuyerChoice> choices = permissions.canChangeStatus() && !recorded
-                ? conversations.findBuyersForListing(conn, id, m.getId()).stream().map(c -> new BuyerChoice(c.getBuyerId(), c.getOtherName())).toList()
+                ? conversations.buyersWhoMessaged(conn, id).stream().map(c -> new BuyerChoice(c.getBuyerId(), c.getBuyerName())).toList()
                 : List.of();
         return new Popup(ListingDetail.from(l, photos.findByListing(conn, id), m), l.getSellerRating(),
                 reviews.count(conn, l.getSellerId()), isSaved, permissions, recorded, choices);

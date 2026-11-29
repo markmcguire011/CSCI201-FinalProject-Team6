@@ -1,0 +1,342 @@
+/*
+ * messages.css: the Messages page (section 12). Inbox on the left, the open conversation on the right.
+ * Phones and tablets (under 820 px) show one pane at a time: #messenger[data-view] says which.
+ */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The page fills the screen exactly, whatever height the navigation bar wraps to, so Send is always visible. */
+.messages-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.messages-screen .page {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.messenger {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 360px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.messenger[hidden] {
+  display: none;
+}
+
+.messenger[data-view="inbox"] .thread,
+.messenger[data-view="thread"] .inbox {
+  display: none;
+}
+
+@media (min-width: 820px) {
+  .messenger {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+
+  .messenger[data-view] .inbox,
+  .messenger[data-view] .thread {
+    display: flex;
+  }
+
+  .inbox {
+    border-right: 1px solid var(--line);
+  }
+
+  .thread-back {
+    display: none;
+  }
+}
+
+/* ----- inbox ----- */
+
+.inbox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.inbox-empty {
+  color: var(--muted);
+  padding: 24px 16px;
+  margin: 0;
+}
+
+.inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inbox-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inbox-row:hover {
+  background: #faf7f7;
+}
+
+.inbox-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+.inbox-row[aria-current="true"] {
+  background: #f6eeee;
+  box-shadow: inset 3px 0 0 var(--cardinal);
+}
+
+.inbox-photo,
+.thread-photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--line);
+}
+
+.inbox-photo {
+  grid-row: 1 / span 3;
+}
+
+.inbox-title,
+.inbox-name,
+.inbox-last {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-title {
+  font-weight: 600;
+}
+
+.inbox-name {
+  grid-column: 2 / span 2;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.inbox-last {
+  grid-column: 2 / span 2;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.inbox-time {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inbox-row.unread .inbox-title,
+.inbox-row.unread .inbox-last {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.unread-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cardinal);
+}
+
+/* ----- open conversation ----- */
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.thread-placeholder {
+  margin: auto;
+  color: var(--muted);
+}
+
+.thread-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.thread-body[hidden] {
+  display: none;
+}
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.thread-back {
+  border: 0;
+  background: none;
+  font-size: 28px;
+  line-height: 1;
+  padding: 0 6px 4px 0;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.thread-photo {
+  width: 40px;
+  height: 40px;
+}
+
+.thread-who {
+  min-width: 0;
+}
+
+.thread-title {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-name {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.thread-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--page);
+}
+
+.thread-older {
+  display: block;
+  margin: 0 auto 12px;
+  font-size: 14px;
+  padding: 6px 12px;
+}
+
+.thread-older[hidden] {
+  display: none;
+}
+
+.thread-messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bubble {
+  max-width: min(75%, 520px);
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  align-self: flex-start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble.mine {
+  align-self: flex-end;
+  background: var(--cardinal);
+  border-color: var(--cardinal);
+  color: #fff;
+}
+
+.bubble-time {
+  display: block;
+  font-size: 12px;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.bubble.mine .bubble-time {
+  color: rgba(255, 255, 255, 0.8);
+  text-align: right;
+}
+
+.compose {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px;
+}
+
+.compose textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #b9b9b9;
+  border-radius: 8px;
+}
+
+.compose-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.compose-row .counter {
+  margin: 0;
+}
+
+.thread-off {
+  margin: 0;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--muted);
+}
+
+.thread-off[hidden],
+.compose[hidden] {
+  display: none;
+}

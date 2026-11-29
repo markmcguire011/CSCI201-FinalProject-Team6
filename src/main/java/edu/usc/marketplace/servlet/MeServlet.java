@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * GET /api/me: tells the page who is logged in and what they can do (section 4). nav.js calls it on every page.
  *
- * Answers {id, fullName, initials, role, verified, unreadMessages, accessLevel, can}, or 401 "Login required"
+ * Answers {id, fullName, initials, role, verified, unreadConversations, accessLevel, can}, or 401 "Login required"
  * for a guest. "can" has one true or false per action, e.g. {"MESSAGE": false, "REPORT": true}; access.js
  * uses it to turn buttons into "Verify your email to continue". The server still checks every request.
  * The user is read from the database each time, so a new login, a verified email or a changed role
@@ -62,7 +62,7 @@ public class MeServlet extends BaseServlet {
         body.put("initials", user.getInitials());
         body.put("role", user.getRole());
         body.put("verified", user.isVerified());
-        body.put("unreadMessages", messages.unreadCount(user.getId()));
+        body.put("unreadConversations", messages.unreadCount(user.getId()));
 
         Member member = Member.from(user);
         LocalDateTime now = LocalDateTime.now();

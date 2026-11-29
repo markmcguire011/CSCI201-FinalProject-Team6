@@ -72,6 +72,7 @@ public class AppStartup implements ServletContextListener {
     @Override
     public void contextDestroyed(ServletContextEvent event) {
         if (listingJobs != null) listingJobs.close();
+        edu.usc.marketplace.servlet.MessageSocket.shutdown();
         if (db != null) db.shutdown();
         // Unregister the MySQL driver this application loaded, so Tomcat can unload it cleanly.
         ClassLoader appLoader = Thread.currentThread().getContextClassLoader();

@@ -152,7 +152,7 @@ const ListingPopup = (() => {
       if (p.messageReason?.startsWith("Verify")) actions.append(button("Verify your USC email to continue", () => signIn(l.id,true)));
       else {
         action("Message Seller",p.messageReason,async () => {
-          const result = await Api.post(url(l.id) + "/conversation",{}, {silent:true});
+          const result = await Api.post("api/conversations",{listingId:l.id}, {silent:true});
           if (openId === l.id) location.href = Nav.PAGES.messages + "?conversationId=" + result.conversationId;
         });
         action(data.isSaved ? "Remove from saved" : "Save",p.saveReason,async () => {

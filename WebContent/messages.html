@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages · USC Marketplace</title>
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/messages.css">
+</head>
+<body class="messages-screen">
+  <header id="site-nav"></header>
+  <main class="page">
+    <h1 class="page-title">Messages</h1>
+    <div class="empty-note" id="messages-blocked" hidden>
+      <p id="messages-blocked-text"></p>
+      <a class="btn btn-primary" id="messages-blocked-link" href="login.html"></a>
+    </div>
+
+    <div class="messenger" id="messenger" data-view="inbox" hidden>
+      <section class="inbox" aria-label="Conversations">
+        <p class="inbox-empty" id="inbox-empty" hidden>No messages yet. Open a listing and choose Message Seller to start a conversation.</p>
+        <ul class="inbox-list" id="inbox-list"></ul>
+      </section>
+
+      <section class="thread" aria-labelledby="thread-title">
+        <p class="thread-placeholder" id="thread-placeholder">Choose a conversation.</p>
+        <div class="thread-body" id="thread-body" hidden>
+          <header class="thread-head">
+            <button type="button" class="thread-back" id="thread-back" aria-label="Back to conversations">‹</button>
+            <img class="thread-photo" id="thread-photo" alt="">
+            <div class="thread-who">
+              <a class="thread-title" id="thread-title" href="index.html"></a>
+              <p class="thread-name" id="thread-name"></p>
+            </div>
+          </header>
+          <div class="thread-scroll" id="thread-scroll">
+            <button type="button" class="btn btn-secondary thread-older" id="thread-older" hidden>Load older messages</button>
+            <ol class="thread-messages" id="thread-messages" aria-live="polite"></ol>
+          </div>
+          <form class="compose" id="compose" novalidate>
+            <label class="sr-only" for="compose-body">Message</label>
+            <textarea id="compose-body" name="body" rows="2" placeholder="Write a message"></textarea>
+            <div class="compose-row">
+              <p class="counter" id="compose-count">0/1000</p>
+              <button class="btn btn-primary" id="compose-send" disabled>Send</button>
+            </div>
+          </form>
+          <p class="thread-off" id="thread-off" hidden>Messaging is turned off for this listing</p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="js/toast.js"></script><script src="js/api.js"></script><script src="js/nav.js"></script>
+  <script src="js/messages.js"></script>
+</body>
+</html>

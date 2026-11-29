@@ -52,7 +52,6 @@ public final class AccessPolicy {
             case "listings":
                 if (reading) return Action.BROWSE;
                 if (posting && parts.length == 3 && parts[2].equals("saved")) return Action.SAVE;
-                if (posting && parts.length == 3 && parts[2].equals("conversation")) return Action.MESSAGE;
                 return posting && parts.length == 1 ? Action.SELL : Action.EDIT_OWN;
 
             // Anyone can view a profile; changing one is editing your own.

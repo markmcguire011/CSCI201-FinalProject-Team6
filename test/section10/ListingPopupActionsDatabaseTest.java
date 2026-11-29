@@ -13,11 +13,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class ListingPopupActionsDatabaseTest extends ListingDatabaseFixture {
     @Test void reopeningMessageSellerReusesConversationAndRechecksStatus() throws Exception {
         int id = listing("Lamp", 10, AVAILABLE);
-        int first = actions.startConversation(buyer, id);
-        assertEquals(first, actions.startConversation(buyer, id));
-        assertThrows(ForbiddenException.class, () -> actions.startConversation(seller.getId(), id));
+        int first = messaging.openConversation(buyer, id);
+        assertEquals(first, messaging.openConversation(buyer, id));
+        assertThrows(ForbiddenException.class, () -> messaging.openConversation(seller.getId(), id));
         actions.change(seller, id, INACTIVE, 1, null, null);
-        assertThrows(ConflictException.class, () -> actions.startConversation(buyer, id));
+        assertThrows(ConflictException.class, () -> messaging.openConversation(buyer, id));
         assertEquals(1, count("SELECT COUNT(*) FROM conversations"));
     }
 
@@ -39,7 +39,7 @@ class ListingPopupActionsDatabaseTest extends ListingDatabaseFixture {
         int id = listing("Removed", 10, AVAILABLE);
         listings.deleteByAdmin(id);
         assertThrows(NotFoundException.class, () -> actions.setSaved(buyer, id, true));
-        assertThrows(NotFoundException.class, () -> actions.startConversation(buyer, id));
+        assertThrows(NotFoundException.class, () -> messaging.openConversation(buyer, id));
         assertEquals(0, count("SELECT COUNT(*) FROM saved_listings"));
         assertEquals(0, count("SELECT COUNT(*) FROM conversations"));
     }

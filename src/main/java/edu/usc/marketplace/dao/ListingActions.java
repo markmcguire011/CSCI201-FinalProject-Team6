@@ -17,7 +17,6 @@ public class ListingActions extends ListingDAO {
     private static final Logger LOG = Logger.getLogger(ListingActions.class.getName());
     private static final String STALE = "deleted_by_admin = FALSE AND status IN ('AVAILABLE','PENDING','INACTIVE') "
             + "AND last_activity_at <= NOW() - INTERVAL 60 DAY";
-    private final ConversationDAO conversations;
     private final NotificationDAO notifications;
     private final FileStorageService storage;
 
@@ -28,7 +27,6 @@ public class ListingActions extends ListingDAO {
     public ListingActions(Database db, FileStorageService storage) {
         super(db);
         this.storage = storage;
-        conversations = new ConversationDAO(db);
         notifications = new NotificationDAO(db);
     }
 
@@ -50,15 +48,6 @@ public class ListingActions extends ListingDAO {
                 update(c, "DELETE FROM saved_listings WHERE user_id=? AND listing_id=?", user, id);
             }
             return desired;
-        });
-    }
-
-    public int startConversation(int user, int id) {
-        return db.inTransaction(c -> {
-            Listing l = lock(c, id);
-            if (l.getSellerId() == user) throw new ForbiddenException("You can't message yourself about your own listing.");
-            if (!l.getStatus().canMessage()) throw new ConflictException("Messaging is turned off for this listing.");
-            return conversations.findOrCreate(c, id, user, l.getSellerId());
         });
     }
 
