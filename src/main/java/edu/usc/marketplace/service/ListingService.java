@@ -67,18 +67,21 @@ public class ListingService {
     private final PhotoDAO photos;
     private final FileStorageService storage;
     private final Transactions transactions;
+    private final NotificationService notifications;
 
     /** Used by the app: the shared database pool and upload folder. */
     public ListingService() {
-        this(new ListingDAO(), new PhotoDAO(), FileStorageService.get(), Database.get()::inTransaction);
+        this(new ListingDAO(), new PhotoDAO(), FileStorageService.get(), Database.get()::inTransaction, new NotificationService());
     }
 
     /** Used by tests. */
-    public ListingService(ListingDAO listings, PhotoDAO photos, FileStorageService storage, Transactions transactions) {
+    public ListingService(ListingDAO listings, PhotoDAO photos, FileStorageService storage, Transactions transactions,
+                          NotificationService notifications) {
         this.listings = listings;
         this.photos = photos;
         this.storage = storage;
         this.transactions = transactions;
+        this.notifications = notifications;
     }
 
     /** Creates an Available listing for the seller and returns its id. */
@@ -136,7 +139,8 @@ public class ListingService {
      *   g. the listing and its photo rows are saved in one transaction; if the version changed in the
      *      meantime, nothing is saved (409)
      *   h. if the transaction fails, the new files are deleted and the existing ones are kept
-     *   i. after it commits, the files of photos that were not kept are deleted
+     *   i. after it commits, the files of photos that were not kept are deleted, and the members who saved it
+     *      get the new unread count if the same transaction notified them of a price drop
      */
     public ListingDetail update(Member member, int id, ListingForm form) {
         Listing existing = findVisible(id);
@@ -158,15 +162,18 @@ public class ListingService {
         Listing listing = listingFrom(form);
         listing.setId(id);
         listing.setSellerId(existing.getSellerId());
+        listing.setStatus(existing.getStatus());   // editing never changes the status
 
         List<String> saved = savePhotos(form.newPhotos);
         List<String> allFiles = arrange(order, keptFiles, saved);
+        List<Integer> notified;
         try {
-            inTransactionWithRetry("editing", c -> {
+            notified = inTransactionWithRetry("editing", c -> {
                 // Throwing inside the transaction rolls it back.
                 if (!listings.update(c, listing, form.version)) throw new ConflictException(CHANGED);
                 photos.replaceAll(c, id, allFiles);
-                return null;
+                // The update matched form.version, so existing is exactly the row it replaced.
+                return notifications.onListingChanged(c, existing, listing);
             });
         } catch (RuntimeException e) {
             deleteQuietly(saved);
@@ -175,9 +182,7 @@ public class ListingService {
 
         List<String> dropped = current.stream().map(ListingPhoto::getFilePath).filter(f -> !keptFiles.contains(f)).toList();
         deleteQuietly(dropped);
-
-        // TODO section 10 (Saved): if the price went down (existing.getPrice() > listing.getPrice()),
-        //      notify the members who saved this listing.
+        notifications.push(notified);
         return getListing(member, id);
     }
 

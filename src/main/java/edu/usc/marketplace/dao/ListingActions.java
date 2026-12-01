@@ -2,6 +2,7 @@ package edu.usc.marketplace.dao;
 
 import edu.usc.marketplace.exception.*;
 import edu.usc.marketplace.model.*;
+import edu.usc.marketplace.service.NotificationService;
 import edu.usc.marketplace.service.OwnershipGuard;
 import edu.usc.marketplace.storage.FileStorageService;
 
@@ -9,6 +10,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -17,8 +19,7 @@ public class ListingActions extends ListingDAO {
     private static final Logger LOG = Logger.getLogger(ListingActions.class.getName());
     private static final String STALE = "deleted_by_admin = FALSE AND status IN ('AVAILABLE','PENDING','INACTIVE') "
             + "AND last_activity_at <= NOW() - INTERVAL 60 DAY";
-    private final ConversationDAO conversations;
-    private final NotificationDAO notifications;
+    private final NotificationService notifications;
     private final FileStorageService storage;
 
     public ListingActions() {
@@ -28,38 +29,13 @@ public class ListingActions extends ListingDAO {
     public ListingActions(Database db, FileStorageService storage) {
         super(db);
         this.storage = storage;
-        conversations = new ConversationDAO(db);
-        notifications = new NotificationDAO(db);
+        notifications = new NotificationService(db);
     }
 
     private Listing lock(Connection c, int id) throws SQLException {
         Listing l = findForUpdate(c, id);
         if (l == null || l.isDeletedByAdmin()) throw new NotFoundException("Listing not found.");
         return l;
-    }
-
-    public boolean setSaved(int user, int id, boolean desired) {
-        return db.inTransaction(c -> {
-            if (desired) {
-                Listing l = lock(c, id);
-                if (l.getSellerId() == user) throw new ForbiddenException("You can't save your own listing.");
-                if (!l.getStatus().isPublic()) throw new ConflictException("This listing is no longer available.");
-                update(c, "INSERT INTO saved_listings (user_id,listing_id) VALUES (?,?) "
-                        + "ON DUPLICATE KEY UPDATE saved_at = saved_at", user, id);
-            } else {
-                update(c, "DELETE FROM saved_listings WHERE user_id=? AND listing_id=?", user, id);
-            }
-            return desired;
-        });
-    }
-
-    public int startConversation(int user, int id) {
-        return db.inTransaction(c -> {
-            Listing l = lock(c, id);
-            if (l.getSellerId() == user) throw new ForbiddenException("You can't message yourself about your own listing.");
-            if (!l.getStatus().canMessage()) throw new ConflictException("Messaging is turned off for this listing.");
-            return conversations.findOrCreate(c, id, user, l.getSellerId());
-        });
     }
 
     public record StatusResult(ListingStatus status, int version) {}
@@ -78,8 +54,9 @@ public class ListingActions extends ListingDAO {
     public StatusResult change(Member seller, int id, ListingStatus status, int version, Integer buyer, UploadedFile proof) {
         if (status == null || status == ListingStatus.EXPIRED) throw new ValidationException("Choose a seller status.");
         String[] staged = new String[1];
+        List<Integer> notified = new ArrayList<>();
         try {
-            return db.inTransaction(c -> {
+            StatusResult result = db.inTransaction(c -> {
                 Listing l = lock(c, id);
                 checkChange(seller, l, status, version, buyer, proof);
                 if (status == l.getStatus()) return new StatusResult(status, version);
@@ -102,9 +79,11 @@ public class ListingActions extends ListingDAO {
                 } else {
                     update(c, "UPDATE listings SET status=?, version=version+1, last_activity_at=NOW() WHERE listing_id=?", status, id);
                 }
-                recordChange(c, id, version + 1, status, seller.getId(), firstSale ? buyer : null);
+                notified.addAll(recordChange(c, l, version + 1, status, firstSale ? buyer : null));
                 return new StatusResult(status, version + 1);
             });
+            notifications.push(notified);
+            return result;
         } catch (RuntimeException ex) {
             if (staged[0] != null) {
                 try { storage.deleteProof(staged[0]); }
@@ -114,21 +93,27 @@ public class ListingActions extends ListingDAO {
         }
     }
 
-    private void recordChange(Connection c, int id, int version, ListingStatus status, int seller, Integer firstBuyer)
+    /** before is the locked row as it was before the status change. Returns who was notified, for push(). */
+    private List<Integer> recordChange(Connection c, Listing before, int version, ListingStatus status, Integer firstBuyer)
             throws SQLException {
-        String link = "index.html?listing=" + id;
+        int id = before.getId();
+        String link = NotificationService.link(id);
         insert(c, "INSERT INTO listing_events (listing_id,version,event_type) VALUES (?,?,'ListingStatusChanged')", id, version);
-        if (status == ListingStatus.SOLD) {
-            update(c, "INSERT INTO notifications (user_id,type,text,link) "
-                    + "SELECT user_id,'LISTING_SOLD','A listing you saved was sold.',? FROM saved_listings WHERE listing_id=?", link, id);
-        } else if (status == ListingStatus.EXPIRED) {
-            notifications.insert(c, seller, "LISTING_EXPIRED", "Your listing expired after 60 days without activity.", link);
+        Listing after = findById(c, id);
+        List<Integer> notified = new ArrayList<>(notifications.onListingChanged(c, before, after));
+        if (status == ListingStatus.EXPIRED) {
+            notifications.notifyUser(c, before.getSellerId(), NotificationType.LISTING_EXPIRED, id,
+                    "Your listing \"" + before.getTitle() + "\" expired after 60 days without activity.", link);
+            notified.add(before.getSellerId());
         }
         if (firstBuyer != null) {
             insert(c, "INSERT INTO listing_events (listing_id,version,event_type,recipient_id) VALUES (?,?,'BuyerReviewRequested',?)",
                     id, version, firstBuyer);
-            notifications.insert(c, firstBuyer, "REVIEW_REQUEST", "Your purchase is complete. You can review the seller.", link);
+            notifications.notifyUser(c, firstBuyer, NotificationType.REVIEW_REQUEST, id,
+                    "Your purchase of \"" + before.getTitle() + "\" is complete. You can review the seller.", link);
+            notified.add(firstBuyer);
         }
+        return notified;
     }
 
     public void expireInactiveListings() {
@@ -148,13 +133,13 @@ public class ListingActions extends ListingDAO {
             for (int id : ids) {
                 afterId = id;
                 try {
-                    db.inTransaction(c -> {
+                    notifications.push(db.inTransaction(c -> {
                         Listing l = findForUpdate(c, id);
                         if (l != null && update(c, "UPDATE listings SET status='EXPIRED',version=version+1 WHERE listing_id=? AND " + STALE, id) == 1) {
-                            recordChange(c, id, l.getVersion()+1, ListingStatus.EXPIRED, l.getSellerId(), null);
+                            return recordChange(c, l, l.getVersion()+1, ListingStatus.EXPIRED, null);
                         }
-                        return null;
-                    });
+                        return List.<Integer>of();
+                    }));
                 } catch (RuntimeException ex) {
                     LOG.log(java.util.logging.Level.WARNING, "Could not expire listing " + id, ex);
                 }

@@ -47,7 +47,8 @@
     return "$" + Number(amount).toLocaleString("en-US");
   }
 
-  function listingCard(listing, owner) {
+  /** savedIds: the viewer's saved listings, for the hearts on someone else's profile. */
+  function listingCard(listing, owner, me, savedIds) {
     const item = el("li", "card profile-card");
 
     if (listing.coverUrl) {
@@ -80,12 +81,15 @@
       edit.setAttribute("aria-label", "Edit " + listing.title);
       body.appendChild(edit);
     }
+    if (!owner) {
+      body.appendChild(ListingPopup.heart({ listingId: listing.id, title: listing.title, isSaved: savedIds.has(listing.id) }, me));
+    }
     item.appendChild(body);
 
     return item;
   }
 
-  function render(profile) {
+  function render(profile, me, savedIds) {
     document.title = profile.fullName + " · USC Marketplace";
     showAvatar(document.getElementById("profile-photo"), profile.photoUrl, profile.fullName);
     document.getElementById("profile-name").textContent = profile.fullName;
@@ -115,7 +119,7 @@
     const list = document.getElementById("listings");
     list.textContent = "";
     const listings = profile.listings || [];
-    listings.forEach((listing) => list.appendChild(listingCard(listing, profile.owner)));
+    listings.forEach((listing) => list.appendChild(listingCard(listing, profile.owner, me, savedIds)));
     document.getElementById("listings-empty").hidden = listings.length > 0;
 
     document.getElementById("profile-loading").hidden = true;
@@ -144,8 +148,12 @@
     }
 
     try {
-      const profile = await Api.get("api/profile?id=" + encodeURIComponent(id), { silent: true });
-      render(profile);
+      // ponytail: the whole Saved list just for the hearts' state; a per-profile saved flag if it ever gets large.
+      const [profile, saved] = await Promise.all([
+        Api.get("api/profile?id=" + encodeURIComponent(id), { silent: true }),
+        me?.can?.SAVE && String(me.id) !== id ? Api.get("api/saved", { silent: true }).catch(() => ({ cards: [] })) : { cards: [] },
+      ]);
+      render(profile, me, new Set(saved.cards.map((c) => c.listingId)));
     } catch (err) {
       if (err.status === 404) {
         showMissing();

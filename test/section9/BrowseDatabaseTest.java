@@ -33,7 +33,7 @@ class BrowseDatabaseTest extends ListingDatabaseFixture {
         listing("Expired", 1, EXPIRED);
         int removed = listing("Removed", 1, AVAILABLE);
         listings.deleteByAdmin(removed);
-        actions.setSaved(buyer, available, true);
+        saved.save(buyer, available);
         var q = new SearchQuery().sort("price_low");
         assertEquals(List.of(available, pending), ids(listings.searchPage(q, null)));
         q.showSold(true);

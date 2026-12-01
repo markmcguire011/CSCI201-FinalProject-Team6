@@ -4,6 +4,7 @@ import edu.usc.marketplace.dao.*;
 import edu.usc.marketplace.exception.*;
 import edu.usc.marketplace.model.*;
 import edu.usc.marketplace.service.AccessPolicy;
+import edu.usc.marketplace.service.SavedListingService;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.time.LocalDateTime;
@@ -13,7 +14,7 @@ import java.util.Map;
 /** Request validation and personalized public views for sections 9 and 10. */
 final class ListingBrowse {
     private final ListingDAO listings = new ListingDAO();
-    private final SavedDAO saved = new SavedDAO();
+    private final SavedListingDAO saved = new SavedListingDAO();
     private final PhotoDAO photos = new PhotoDAO();
     private final ReviewDAO reviews = new ReviewDAO();
     private final ConversationDAO conversations = new ConversationDAO();
@@ -33,13 +34,16 @@ final class ListingBrowse {
         throw invalid(name, "Enter a whole number from " + low + " to " + high + ".");
     }
 
+    /** available is false on the Saved page for Inactive, Expired and removed listings; their photo is left out. */
     record Card(int listingId, int version, String title, int priceDollars, String category, String status,
-                int sellerId, String sellerFirstName, LocalDateTime createdAt, String firstPhotoUrl, boolean isSaved) {
+                int sellerId, String sellerFirstName, LocalDateTime createdAt, String firstPhotoUrl, boolean isSaved,
+                boolean available) {
         static Card from(Listing listing, boolean saved) {
             ListingCard card = ListingCard.from(listing);
             String firstName = listing.getSellerName().trim().split("\\s+", 2)[0];
+            boolean available = SavedListingService.isAvailable(listing);
             return new Card(card.id(), listing.getVersion(), card.title(), card.price(), card.category(), card.status(),
-                    listing.getSellerId(), firstName, card.createdAt(), card.coverUrl(), saved);
+                    listing.getSellerId(), firstName, card.createdAt(), available ? card.coverUrl() : null, saved, available);
         }
     }
 
@@ -104,7 +108,7 @@ final class ListingBrowse {
         Permissions permissions = permissions(viewer, l, isSaved, LocalDateTime.now());
         boolean recorded = permissions.canChangeStatus() && l.getBuyerId() != null;
         List<BuyerChoice> choices = permissions.canChangeStatus() && !recorded
-                ? conversations.findBuyersForListing(conn, id, m.getId()).stream().map(c -> new BuyerChoice(c.getBuyerId(), c.getOtherName())).toList()
+                ? conversations.buyersWhoMessaged(conn, id).stream().map(c -> new BuyerChoice(c.getBuyerId(), c.getBuyerName())).toList()
                 : List.of();
         return new Popup(ListingDetail.from(l, photos.findByListing(conn, id), m), l.getSellerRating(),
                 reviews.count(conn, l.getSellerId()), isSaved, permissions, recorded, choices);

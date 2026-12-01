@@ -7,7 +7,26 @@
 .card { position:relative; }
 .listing-open::after { content:""; position:absolute; inset:0; }
 .card .heart, .card .card-edit { position:relative; z-index:1; }
-.card.sold { filter:grayscale(1); background:#eee; }
+.card .card-body { flex:1; display:flex; flex-direction:column; align-items:flex-start; }
+.card .card-price-row { align-self:stretch; }
+.card .heart { margin-top:auto; }
+.card .card-meta { margin-bottom:.5rem; }
+/* Sold: greyed out, but the Sold badge and the heart keep their color. */
+.card.sold { background:#eee; }
+.card.sold img, .card.sold .card-placeholder { filter:grayscale(1); opacity:.7; }
+.card.sold .listing-open, .card.sold .card-price { color:var(--muted); }
+.card.unavailable .card-title { white-space:normal; color:var(--muted); margin-bottom:.5rem; }
+.card.unavailable .card-placeholder { opacity:.5; }
+.card-price-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:.25rem 0; }
+.status-badge { border-radius:999px; padding:1px 10px; font-size:13px; font-weight:600; background:#ececea; color:var(--muted); }
+.status-pending { background:#fff4cc; color:#6b5200; }
+.status-sold { background:#e3f1e8; color:var(--success); }
+.heart { margin-top:.5rem; padding:4px 12px; border:1px solid var(--cardinal); border-radius:999px; background:var(--surface);
+  color:var(--cardinal); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+.heart[aria-pressed="true"] { background:var(--cardinal); color:#fff; }
+.heart:disabled { opacity:.6; cursor:default; }
+.heart:focus-visible { outline:2px solid var(--cardinal); outline-offset:2px; }
+.listing-actions .heart { margin-top:0; }
 .listing-dialog { width:min(38rem,94vw); max-height:88vh; border:1px solid var(--line); border-radius:var(--radius); padding:1.25rem; }
 .listing-dialog::backdrop { background:rgb(0 0 0 / .55); }
 body:has(.listing-dialog[open]) { overflow:hidden; }

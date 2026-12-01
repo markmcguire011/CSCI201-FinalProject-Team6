@@ -45,6 +45,7 @@ class CreatingListingTest {
     private FakeListingDAO listings;
     private FakePhotoDAO photos;
     private FakeTransactions transactions;
+    private final FakeNotifications notifications = new FakeNotifications();
     private ListingService service;
 
     @BeforeEach
@@ -54,7 +55,7 @@ class CreatingListingTest {
         transactions = new FakeTransactions();
         listings.transactions = transactions;
         photos.transactions = transactions;
-        service = new ListingService(listings, photos, new FileStorageService(uploads), transactions);
+        service = new ListingService(listings, photos, new FileStorageService(uploads), transactions, notifications);
     }
 
     private static ListingForm validForm() {

@@ -2,15 +2,17 @@ package edu.usc.marketplace.model;
 
 import java.time.LocalDateTime;
 
-/** A row of the conversations table, plus the details the inbox shows. */
+/** A row of the conversations table: one buyer talking to one seller about one listing. */
 public class Conversation extends BaseEntity {
     private int listingId;
     private int buyerId;
     private int sellerId;
     private LocalDateTime lastMessageAt;
-    private String listingTitle;   // from listings
-    private String otherName;   // the other person's name
-    private int unreadCount;   // messages the viewer has not read
+    private String buyerName;   // from users, for the Mark as Sold buyer choices
+
+    public boolean includes(int userId) {
+        return userId == buyerId || userId == sellerId;
+    }
 
     public int getListingId() {
         return listingId;
@@ -44,28 +46,11 @@ public class Conversation extends BaseEntity {
         this.lastMessageAt = lastMessageAt;
     }
 
-    public String getListingTitle() {
-        return listingTitle;
+    public String getBuyerName() {
+        return buyerName;
     }
 
-    public void setListingTitle(String listingTitle) {
-        this.listingTitle = listingTitle;
+    public void setBuyerName(String buyerName) {
+        this.buyerName = buyerName;
     }
-
-    public String getOtherName() {
-        return otherName;
-    }
-
-    public void setOtherName(String otherName) {
-        this.otherName = otherName;
-    }
-
-    public int getUnreadCount() {
-        return unreadCount;
-    }
-
-    public void setUnreadCount(int unreadCount) {
-        this.unreadCount = unreadCount;
-    }
-
 }

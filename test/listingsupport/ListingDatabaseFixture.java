@@ -6,6 +6,8 @@ import edu.usc.marketplace.dao.ListingDAO;
 import edu.usc.marketplace.model.AccountType;
 import edu.usc.marketplace.model.ListingStatus;
 import edu.usc.marketplace.model.Member;
+import edu.usc.marketplace.service.MessagingService;
+import edu.usc.marketplace.service.SavedListingService;
 import edu.usc.marketplace.storage.FileStorageService;
 
 import java.nio.file.Files;
@@ -26,6 +28,8 @@ public abstract class ListingDatabaseFixture {
     @TempDir protected Path uploads;
     protected ListingDAO listings;
     protected ListingActions actions;
+    protected MessagingService messaging;
+    protected SavedListingService saved;
     protected Database db;
     private Connection admin;
     private String schema;
@@ -62,6 +66,8 @@ public abstract class ListingDatabaseFixture {
         db = new Database(base + schema + options, user, password);
         listings = new ListingDAO(db);
         actions = new ListingActions(db, new FileStorageService(uploads));
+        messaging = new MessagingService(db);
+        saved = new SavedListingService(db);
         execute("INSERT INTO users(user_id,full_name,email,password_hash,account_type,verified) VALUES "
                 + "(1,'Sam Park','seller@usc.edu','fixture','STUDENT',TRUE),"
                 + "(2,'Taylor Lee','buyer@usc.edu','fixture','STUDENT',TRUE),"
