@@ -91,7 +91,7 @@ final class ListingBrowse {
 
     record BuyerChoice(int id, String name) {}
     record Popup(ListingDetail details, Double sellerRating, int reviewCount, boolean isSaved,
-                 Permissions permissions, boolean saleRecorded, List<BuyerChoice> choices) {}
+                 Permissions permissions, boolean saleRecorded, List<BuyerChoice> choices, boolean canReview) {}
 
     Popup popup(HttpServletRequest req, int id) {
         Visitor viewer = SessionUtil.loadVisitor(req, users);
@@ -110,7 +110,10 @@ final class ListingBrowse {
         List<BuyerChoice> choices = permissions.canChangeStatus() && !recorded
                 ? conversations.buyersWhoMessaged(conn, id).stream().map(c -> new BuyerChoice(c.getBuyerId(), c.getBuyerName())).toList()
                 : List.of();
+        // The buyer of a Sold listing who has not reviewed it yet sees "Review seller" (section 13).
+        boolean canReview = m != null && l.getStatus() == ListingStatus.SOLD && l.getBuyerId() != null
+                && l.getBuyerId() == m.getId() && reviews.findByListing(conn, id) == null;
         return new Popup(ListingDetail.from(l, photos.findByListing(conn, id), m), l.getSellerRating(),
-                reviews.count(conn, l.getSellerId()), isSaved, permissions, recorded, choices);
+                reviews.count(conn, l.getSellerId()), isSaved, permissions, recorded, choices, canReview);
     }
 }

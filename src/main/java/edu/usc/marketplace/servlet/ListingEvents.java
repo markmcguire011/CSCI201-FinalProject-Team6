@@ -64,6 +64,14 @@ public class ListingEvents {
         }
     }
 
+    /** A user's rating changed (review posted or removed). Ratings are public, so every open page hears it and reloads. */
+    public static void publishRating(int userId) {
+        String event = "{\"type\":\"rating.updated\",\"data\":{\"userId\":" + userId + "}}";
+        for (Session client : clients) {
+            if (client.isOpen()) client.getAsyncRemote().sendText(event);
+        }
+    }
+
     public static boolean isConnected(int userId) {
         return byUser.containsKey(userId);
     }

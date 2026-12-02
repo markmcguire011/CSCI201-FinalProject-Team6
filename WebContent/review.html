@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review · USC Marketplace</title>
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/profile.css">
+</head>
+<body>
+  <header id="site-nav"></header>
+
+  <main class="page">
+    <p class="page-note" id="review-loading">Loading…</p>
+
+    <div class="empty-note" id="review-message" hidden>
+      <p id="review-message-text"></p>
+      <a class="btn btn-secondary" id="review-message-link" href="index.html">Back to Browse</a>
+    </div>
+
+    <form id="review-form" class="form-card" novalidate hidden>
+      <h1>Review the seller</h1>
+      <p class="form-intro" id="review-intro"></p>
+
+      <fieldset class="field">
+        <legend>Rating</legend>
+        <div class="star-picker" id="stars">
+          <input type="radio" id="star5" name="stars" value="5"><label for="star5" title="5 stars">★</label>
+          <input type="radio" id="star4" name="stars" value="4"><label for="star4" title="4 stars">★</label>
+          <input type="radio" id="star3" name="stars" value="3"><label for="star3" title="3 stars">★</label>
+          <input type="radio" id="star2" name="stars" value="2"><label for="star2" title="2 stars">★</label>
+          <input type="radio" id="star1" name="stars" value="1"><label for="star1" title="1 star">★</label>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="comment">Comment <span class="label-note">(optional)</span></label>
+        <textarea id="comment" name="comment" maxlength="500"></textarea>
+        <p class="counter" id="comment-counter">0/500</p>
+      </div>
+
+      <div class="field choice-row">
+        <label><input type="checkbox" id="anonymous" name="anonymous"> Post anonymously</label>
+      </div>
+      <p class="field-hint">Anonymous reviews show as "Anonymous USC buyer" with no link to your profile.</p>
+
+      <div class="form-footer">
+        <button type="submit" class="btn btn-primary" id="review-submit" disabled>Submit</button>
+      </div>
+    </form>
+  </main>
+
+  <script src="js/toast.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/review.js"></script>
+</body>
+</html>

@@ -6,6 +6,8 @@
  *
  * GET api/profile?id=N answers {userId, fullName, accountType, joinMonth, bio?, photoUrl?, owner, email?, listings}.
  * Keys whose value is null are left out, so a missing bio or photoUrl means there is none.
+ * GET api/reviews?userId=N answers {rating: {average?, count, display}, reviews: [...]} (section 13), newest first.
+ * Anonymous reviews have no reviewerId and show "Anonymous USC buyer" with no link.
  * All user text is added with textContent, never innerHTML, so it shows exactly as typed.
  */
 (() => {
@@ -89,6 +91,72 @@
     return item;
   }
 
+  /** "★★★★☆" for 4 stars. */
+  function starText(stars) {
+    return "★★★★★".slice(0, stars) + "☆☆☆☆☆".slice(0, 5 - stars);
+  }
+
+  function reviewCard(review, me) {
+    const item = el("li", "review-card");
+    const head = el("p", "review-head");
+    const stars = el("span", "stars", starText(review.stars));
+    stars.setAttribute("aria-label", review.stars + (review.stars === 1 ? " star" : " stars"));
+    head.appendChild(stars);
+    if (review.reviewerId) {
+      const who = el("a", null, review.reviewerName);
+      who.href = Nav.PAGES.profile + "?id=" + encodeURIComponent(review.reviewerId);
+      head.appendChild(who);
+    } else {
+      head.appendChild(el("span", null, review.reviewerName));
+    }
+    item.appendChild(head);
+
+    const date = new Date(review.createdAt);
+    const when = isNaN(date) ? "" : date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+    item.appendChild(el("p", "review-meta", [review.listingTitle ? "Bought \u201c" + review.listingTitle + "\u201d" : null, when]
+      .filter(Boolean).join(" · ")));
+    if (review.comment) item.appendChild(el("p", "review-comment", review.comment));
+
+    // Administrators can remove a review; the reviewer is told the reason.
+    if (me && me.role === "ADMIN") {
+      const remove = el("button", "btn btn-danger", "Remove review");
+      remove.type = "button";
+      remove.addEventListener("click", () => removeReview(review, remove));
+      item.appendChild(remove);
+    }
+    return item;
+  }
+
+  async function removeReview(review, button) {
+    const reason = window.prompt("Why are you removing this review? The reviewer will see this reason.");
+    if (reason === null) return;
+    if (!reason.trim()) { Toast.error("Give a reason for removing the review."); return; }
+    button.disabled = true;
+    try {
+      await Api.post("api/admin/reviews/" + review.id + "/delete", { reason: reason.trim() });
+      Toast.success("Review removed. The reviewer was notified.");
+      load();
+    } catch (err) {
+      button.disabled = false;   // api.js already showed the message
+    }
+  }
+
+  function renderReviews(data, me) {
+    const rating = document.getElementById("profile-rating");
+    rating.textContent = "";
+    if (data.rating.average != null) {
+      const stars = el("span", "stars", starText(Math.round(data.rating.average)));
+      stars.setAttribute("aria-hidden", "true");
+      rating.append(stars, " ");
+    }
+    rating.append(data.rating.display);
+
+    const list = document.getElementById("reviews");
+    list.textContent = "";
+    data.reviews.forEach((review) => list.appendChild(reviewCard(review, me)));
+    document.getElementById("reviews-empty").hidden = data.reviews.length > 0;
+  }
+
   function render(profile, me, savedIds) {
     document.title = profile.fullName + " · USC Marketplace";
     showAvatar(document.getElementById("profile-photo"), profile.photoUrl, profile.fullName);
@@ -149,11 +217,14 @@
 
     try {
       // ponytail: the whole Saved list just for the hearts' state; a per-profile saved flag if it ever gets large.
-      const [profile, saved] = await Promise.all([
+      const [profile, saved, reviews] = await Promise.all([
         Api.get("api/profile?id=" + encodeURIComponent(id), { silent: true }),
         me?.can?.SAVE && String(me.id) !== id ? Api.get("api/saved", { silent: true }).catch(() => ({ cards: [] })) : { cards: [] },
+        Api.get("api/reviews?userId=" + encodeURIComponent(id), { silent: true })
+          .catch(() => ({ rating: { count: 0, display: "No reviews yet" }, reviews: [] })),
       ]);
       render(profile, me, new Set(saved.cards.map((c) => c.listingId)));
+      renderReviews(reviews, me);
     } catch (err) {
       if (err.status === 404) {
         showMissing();

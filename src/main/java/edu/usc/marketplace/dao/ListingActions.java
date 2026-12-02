@@ -110,7 +110,8 @@ public class ListingActions extends ListingDAO {
             insert(c, "INSERT INTO listing_events (listing_id,version,event_type,recipient_id) VALUES (?,?,'BuyerReviewRequested',?)",
                     id, version, firstBuyer);
             notifications.notifyUser(c, firstBuyer, NotificationType.REVIEW_REQUEST, id,
-                    "Your purchase of \"" + before.getTitle() + "\" is complete. You can review the seller.", link);
+                    "Your purchase of \"" + before.getTitle() + "\" is complete. You can review the seller.",
+                    "review.html?listing=" + id);
             notified.add(firstBuyer);
         }
         return notified;

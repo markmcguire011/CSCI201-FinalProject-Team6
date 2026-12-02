@@ -162,6 +162,8 @@ const ListingPopup = (() => {
         drawHeart(saveButton, data.isSaved, l.title);
       }
     }
+    // The buyer of a Sold listing who has not reviewed it yet (section 13).
+    if (data.canReview) actions.append(button("Review seller", () => { location.href = "review.html?listing=" + l.id; }));
     action("Report listing",p.reportReason,() => ReportDialog.open("LISTING",l.id,l.title));
     if (p.canChangeStatus) panel.append(statusForm(data));
   }
