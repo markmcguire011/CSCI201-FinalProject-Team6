@@ -299,6 +299,20 @@ fieldset.field {
   margin: 0;
 }
 
+.report-facts {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 6px 0 0;
+}
+
+.report-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+
 .report-actions {
   display: flex;
   flex-wrap: wrap;

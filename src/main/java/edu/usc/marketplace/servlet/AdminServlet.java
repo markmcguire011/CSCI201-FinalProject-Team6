@@ -42,7 +42,6 @@ public class AdminServlet extends BaseServlet {
     private transient ListingDAO listings;
     private transient UserDAO users;
     private transient AdminService admin;
-    private transient ReviewService reviewService;
 
     /** Used by Tomcat. */
     public AdminServlet() {
@@ -62,7 +61,6 @@ public class AdminServlet extends BaseServlet {
         if (listings == null) listings = new ListingDAO();
         if (users == null) users = new UserDAO();
         if (admin == null) admin = new AdminService();
-        if (reviewService == null) reviewService = new ReviewService();
     }
 
     /** One row of the Admin Dashboard: the report plus the names an administrator needs to judge it. */
@@ -78,6 +76,11 @@ public class AdminServlet extends BaseServlet {
         String comment;
         String reporterName;
         LocalDateTime createdAt;
+        String listingStatus;         // for a listing: AVAILABLE, PENDING, SOLD, INACTIVE or EXPIRED
+        boolean listingRemoved;       // an administrator already hid it (from another report)
+        String proofUrl;              // for a Sold listing: its payment proof, which only administrators can open
+        LocalDateTime suspendedUntil; // the reported user is suspended until then (9999-12-31 = permanently)
+        int reportsAboutTarget;       // how many open reports there are about the same listing or user
     }
 
     /** What a button on the dashboard sends. */
@@ -95,8 +98,14 @@ public class AdminServlet extends BaseServlet {
         requireAdministrator(req);
         if (!"/reports".equals(req.getPathInfo())) throw new NotFoundException("Page not found.");
 
+        List<Report> open = reports.findOpen();
         List<ReportRow> rows = new ArrayList<>();
-        for (Report report : reports.findOpen()) rows.add(toRow(report));
+        for (Report report : open) {
+            ReportRow row = toRow(report);
+            row.reportsAboutTarget = (int) open.stream().filter(r -> r.getTargetId() == report.getTargetId()
+                    && r.getTargetType().equals(report.getTargetType())).count();
+            rows.add(row);
+        }
         sendJson(resp, rows);
     }
 
@@ -113,7 +122,7 @@ public class AdminServlet extends BaseServlet {
             } catch (NumberFormatException e) {
                 throw new NotFoundException(ReviewService.REVIEW_NOT_FOUND);
             }
-            reviewService.deleteByAdmin(adminId, reviewId, readJson(req, DeleteReviewForm.class).reason);
+            admin.removeReview(adminId, reviewId, readJson(req, DeleteReviewForm.class).reason);
             sendJson(resp, java.util.Map.of("removed", true));
             return;
         }
@@ -158,16 +167,27 @@ public class AdminServlet extends BaseServlet {
             if (listing == null) {
                 row.targetLabel = "Listing #" + report.getTargetId();
             } else {
-                row.targetLabel = listing.getTitle() + (listing.isDeletedByAdmin() ? " (already hidden)" : "");
+                row.targetLabel = listing.getTitle();
                 row.reportedUserId = listing.getSellerId();
                 row.reportedUserName = listing.getSellerName();
+                row.listingStatus = listing.getStatus().name();
+                row.listingRemoved = listing.isDeletedByAdmin();
+                if (listing.getPaymentProofPath() != null) row.proofUrl = "admin/proofs/" + listing.getPaymentProofPath();
+                row.suspendedUntil = activeSuspension(users.findById(listing.getSellerId()));
             }
         } else {
             User target = users.findById(report.getTargetId());
             row.targetLabel = target == null ? "User #" + report.getTargetId() : target.getFullName();
             row.reportedUserId = report.getTargetId();
             row.reportedUserName = row.targetLabel;
+            row.suspendedUntil = activeSuspension(target);
         }
         return row;
+    }
+
+    /** When the user's suspension ends, or null if they are not suspended now. */
+    private static LocalDateTime activeSuspension(User user) {
+        if (user == null || user.getSuspendedUntil() == null) return null;
+        return user.getSuspendedUntil().isAfter(LocalDateTime.now()) ? user.getSuspendedUntil() : null;
     }
 }

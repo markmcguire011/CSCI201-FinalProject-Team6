@@ -4,6 +4,10 @@
  * Lists the open reports. Each one has Hide, Suspend 7 days, Suspend permanently and Dismiss.
  * Hide is greyed out when the report is about a user, because only a listing can be hidden. The server checks that the user is an administrator on every
  * request, so opening this page as anyone else only shows a message.
+ *
+ * So the administrator can judge a report, each card links to the reported listing and the user's profile,
+ * shows the listing's status, and for a Sold listing links to its payment proof (only administrators can
+ * open it). A card also says when the listing was already hidden or the user is already suspended.
  */
 (() => {
   const list = document.getElementById("report-list");
@@ -35,6 +39,23 @@
     return isNaN(date) ? "" : date.toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   }
 
+  /** "Nov 15, 2026", or "permanently" for the 9999-12-31 date a permanent suspension is stored as. */
+  function suspensionText(isoText) {
+    const date = new Date(isoText);
+    if (isNaN(date)) return "";
+    if (date.getFullYear() >= 9999) return "Already suspended permanently";
+    return "Already suspended until " + date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function link(text, href, newTab) {
+    const a = el("a", null, text);
+    a.href = href;
+    if (newTab) { a.target = "_blank"; a.rel = "noopener"; }
+    return a;
+  }
+
+  const STATUS = { AVAILABLE: "Available", PENDING: "Pending", SOLD: "Sold", INACTIVE: "Inactive", EXPIRED: "Expired" };
+
   function card(report) {
     const item = el("li", "report-card");
     const kind = report.targetType === "LISTING" ? "Listing" : "User";
@@ -45,6 +66,26 @@
     let meta = "Reported by " + report.reporterName + " · " + when(report.createdAt);
     if (report.targetType === "LISTING" && report.reportedUserName) meta += " · Posted by " + report.reportedUserName;
     item.appendChild(el("p", "report-meta", meta));
+
+    // What is already true about the listing or user, so the same action is not taken twice.
+    const facts = [];
+    if (report.targetType === "LISTING" && report.listingRemoved) facts.push("Listing already hidden");
+    else if (report.listingStatus) facts.push("Listing is " + (STATUS[report.listingStatus] || report.listingStatus));
+    if (report.suspendedUntil) facts.push(suspensionText(report.suspendedUntil));
+    if (report.reportsAboutTarget > 1) facts.push(report.reportsAboutTarget + " open reports about this " + kind.toLowerCase());
+    if (facts.length) item.appendChild(el("p", "report-facts", facts.filter(Boolean).join(" · ")));
+
+    const links = el("p", "report-links");
+    // A hidden listing has no page any more.
+    if (report.targetType === "LISTING" && !report.listingRemoved) {
+      links.appendChild(link("View listing", Nav.PAGES.browse + "?listing=" + encodeURIComponent(report.targetId)));
+    }
+    if (report.reportedUserId) {
+      links.appendChild(link("View " + (report.targetType === "LISTING" ? "seller's" : "user's") + " profile",
+        Nav.PAGES.profile + "?id=" + encodeURIComponent(report.reportedUserId)));
+    }
+    if (report.proofUrl) links.appendChild(link("View payment proof", report.proofUrl, true));
+    if (links.children.length) item.appendChild(links);
 
     const actions = el("div", "report-actions");
     ACTIONS.forEach((choice) => {

@@ -14,12 +14,16 @@ import edu.usc.marketplace.model.ReportAction;
 import edu.usc.marketplace.model.ReportReason;
 import edu.usc.marketplace.model.ReportStatus;
 import edu.usc.marketplace.model.TargetType;
+import edu.usc.marketplace.model.User;
+
+import java.sql.Connection;
+import java.sql.SQLException;
 
 import java.time.LocalDateTime;
 
 /**
- * What an administrator can do with a report (section 3): hide the listing, suspend the user for 7 days
- * or permanently, or dismiss the report.
+ * What an administrator can do (section 3): resolve a report by hiding the listing, suspending the user for
+ * 7 days or permanently, or dismissing it; and remove a review.
  *
  * Resolving a report runs as one transaction. The report row is locked first, so if two administrators
  * click at the same moment only one action is saved, and if anything fails nothing is changed.
@@ -30,6 +34,10 @@ public class AdminService {
     public static final int SUSPEND_DAYS = 7;
 
     public static final String ALREADY_HANDLED = "Another administrator already handled this report";
+    public static final String ONLY_LISTINGS = "Only a reported listing can be hidden.";
+    public static final String LISTING_NOT_FOUND = "That listing could not be found.";
+    public static final String USER_NOT_FOUND = "That user could not be found.";
+    public static final String OWN_ACCOUNT = "You can't suspend your own account.";
 
     private final Database db;
     private final ReportDAO reports;
@@ -89,21 +97,15 @@ public class AdminService {
 
             switch (action) {
                 case HIDE_LISTING:
-                    if (!aboutListing) throw new ValidationException("Only a reported listing can be hidden.");
-                    if (listing == null) throw new NotFoundException("That listing could not be found.");
-                    listings.deleteByAdmin(c, listing.getId());
-                    String reason = ReportReason.valueOf(report.getReason()).getLabel();
-                    notifications.notifyUser(c, listing.getSellerId(), NotificationType.LISTING_REMOVED, listing.getId(),
-                            "Your listing \"" + listing.getTitle() + "\" was removed by an administrator. Reason: " + reason + ".",
-                            null);
-                    seller = listing.getSellerId();
+                    if (!aboutListing) throw new ValidationException(ONLY_LISTINGS);
+                    if (listing == null) throw new NotFoundException(LISTING_NOT_FOUND);
+                    seller = removeListing(c, listing, ReportReason.valueOf(report.getReason()).getLabel());
                     break;
                 case SUSPEND_7_DAYS:
                 case SUSPEND_PERMANENT:
                     // A report about a listing suspends the person who posted it.
-                    if (aboutListing && listing == null) throw new NotFoundException("That listing could not be found.");
-                    int userId = aboutListing ? listing.getSellerId() : report.getTargetId();
-                    users.suspendUntil(c, userId, suspensionEnd(action, now));
+                    if (aboutListing && listing == null) throw new NotFoundException(LISTING_NOT_FOUND);
+                    suspend(c, adminId, aboutListing ? listing.getSellerId() : report.getTargetId(), action, now);
                     break;
                 case DISMISS:
                     break;   // nothing changes except the report itself
@@ -114,5 +116,39 @@ public class AdminService {
         });
         if (notified != null) notifications.push(java.util.List.of(notified));
         return reports.findById(reportId);
+    }
+
+    /**
+     * Hides a listing from the feed, search, saved lists and the seller's profile, and tells the seller why.
+     * Returns the seller's id, or null when the listing was already removed (a second report about the same
+     * listing): then nothing changes and the seller is not notified twice.
+     */
+    Integer removeListing(Connection c, Listing listing, String reason) throws SQLException {
+        if (listing.isDeletedByAdmin()) return null;
+        listings.deleteByAdmin(c, listing.getId());
+        notifications.notifyUser(c, listing.getSellerId(), NotificationType.LISTING_REMOVED, listing.getId(),
+                "Your listing \"" + listing.getTitle() + "\" was removed by an administrator. Reason: " + reason + ".",
+                null);
+        return listing.getSellerId();
+    }
+
+    /**
+     * Suspends a user for 7 days or permanently. A suspension is never made shorter: a 7-day suspension on a
+     * user who is already suspended for longer (for example permanently) leaves the longer one in place.
+     * Administrators cannot suspend their own account, which would lock them out of the dashboard.
+     */
+    void suspend(Connection c, int adminId, int userId, ReportAction action, LocalDateTime now) throws SQLException {
+        if (userId == adminId) throw new ValidationException(OWN_ACCOUNT);
+        User user = users.findForUpdate(c, userId);
+        if (user == null) throw new NotFoundException(USER_NOT_FOUND);
+        LocalDateTime until = suspensionEnd(action, now);
+        LocalDateTime current = user.getSuspendedUntil();
+        if (current != null && current.isAfter(until)) return;
+        users.suspendUntil(c, userId, until);
+    }
+
+    /** Removes a review: it leaves the profile and the rating, and the reviewer is told the reason (section 13). */
+    public void removeReview(int adminId, int reviewId, String reason) {
+        new ReviewService(db).deleteByAdmin(adminId, reviewId, reason);
     }
 }

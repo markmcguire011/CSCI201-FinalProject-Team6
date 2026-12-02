@@ -43,6 +43,11 @@ public class UserDAO extends BaseDAO<User> {
         return queryOne("SELECT * FROM users WHERE user_id = ?", userId);
     }
 
+    /** Locks the user's row until the transaction ends, e.g. while an administrator suspends them (section 3). */
+    public User findForUpdate(Connection c, int userId) throws SQLException {
+        return queryOne(c, "SELECT * FROM users WHERE user_id = ? FOR UPDATE", userId);
+    }
+
     /** Emails are stored in lower case, so "MChen@USC.edu" finds the same account. */
     public User findByEmail(String email) {
         return queryOne("SELECT * FROM users WHERE email = ?", email.trim().toLowerCase());
