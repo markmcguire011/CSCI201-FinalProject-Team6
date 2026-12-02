@@ -352,6 +352,25 @@ a.nav-note:focus-visible {
   background: var(--text);
 }
 
+/* A live update from another user (section 14), e.g. "Jordan just listed Bose QC45 headphones · $140". */
+.toast-live {
+  background: var(--text);
+  border-left: 4px solid var(--gold);
+}
+
+.toast-live::before {
+  content: "Live";
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toast {
     transition: none;

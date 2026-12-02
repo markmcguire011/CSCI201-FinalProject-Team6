@@ -12,7 +12,8 @@ import edu.usc.marketplace.model.Conversation;
 import edu.usc.marketplace.model.InboxEntry;
 import edu.usc.marketplace.model.Listing;
 import edu.usc.marketplace.model.Message;
-import edu.usc.marketplace.servlet.MessageSocket;
+import edu.usc.marketplace.live.BroadcastService;
+import edu.usc.marketplace.live.LiveEvent;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -76,7 +77,11 @@ public class MessagingService {
             conversations.touch(c, conversationId);
             return m;
         });
-        MessageSocket.pushMessage(conversation[0], saved);
+        // message.new to the recipient, and to the sender's other tabs; each with their own unread count.
+        for (int user : List.of(conversation[0].getBuyerId(), conversation[0].getSellerId())) {
+            BroadcastService.sendToUser(user, () -> new LiveEvent("message.new",
+                    Map.of("message", saved, "unreadConversations", messages.unreadCount(user))));
+        }
         return saved;
     }
 
@@ -100,7 +105,10 @@ public class MessagingService {
     /** Marks the other person's messages read, and updates the unread count in the user's other tabs. */
     public void markRead(int userId, int conversationId) {
         participantOf(conversations.findById(conversationId), userId);
-        if (messages.markRead(conversationId, userId) > 0) MessageSocket.pushRead(userId, conversationId);
+        if (messages.markRead(conversationId, userId) > 0) {
+            BroadcastService.sendToUser(userId, () -> new LiveEvent("message.read",
+                    Map.of("conversationId", conversationId, "unreadConversations", messages.unreadCount(userId))));
+        }
     }
 
     public int unreadCount(int userId) {

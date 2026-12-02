@@ -21,6 +21,7 @@
 .status-badge { border-radius:999px; padding:1px 10px; font-size:13px; font-weight:600; background:#ececea; color:var(--muted); }
 .status-pending { background:#fff4cc; color:#6b5200; }
 .status-sold { background:#e3f1e8; color:var(--success); }
+.status-inactive, .status-expired, .status-removed { background:#ececea; color:var(--muted); }
 .heart { margin-top:.5rem; padding:4px 12px; border:1px solid var(--cardinal); border-radius:999px; background:var(--surface);
   color:var(--cardinal); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
 .heart[aria-pressed="true"] { background:var(--cardinal); color:#fff; }

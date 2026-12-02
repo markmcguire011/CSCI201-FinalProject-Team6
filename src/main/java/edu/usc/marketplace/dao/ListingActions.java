@@ -17,8 +17,6 @@ import java.util.logging.Logger;
 /** Listing mutations serialize on the same listing row as edits and moderation. */
 public class ListingActions extends ListingDAO {
     private static final Logger LOG = Logger.getLogger(ListingActions.class.getName());
-    private static final String STALE = "deleted_by_admin = FALSE AND status IN ('AVAILABLE','PENDING','INACTIVE') "
-            + "AND last_activity_at <= NOW() - INTERVAL 60 DAY";
     private final NotificationService notifications;
     private final FileStorageService storage;
 
@@ -40,9 +38,12 @@ public class ListingActions extends ListingDAO {
 
     public record StatusResult(ListingStatus status, int version) {}
 
+    /** Shown when someone else changed the listing first (409). */
+    public static final String CHANGED = "This listing was just changed. Refresh and try again.";
+
     static void checkChange(Member seller, Listing l, ListingStatus status, int version, Integer buyer, UploadedFile proof) {
         OwnershipGuard.requireOwner(seller, l.getSellerId());
-        if (l.getVersion() != version) throw new ConflictException("Refresh required");
+        if (l.getVersion() != version) throw new ConflictException(CHANGED);
         if (l.getBuyerId() != null && ((buyer != null && !buyer.equals(l.getBuyerId())) || proof != null)) {
             throw new ValidationException("The original buyer and payment proof must be kept.");
         }
@@ -75,9 +76,9 @@ public class ListingActions extends ListingDAO {
                     }
                     insert(c, "INSERT INTO payment_proofs (listing_id,uploader_id,storage_key,detected_type,byte_size) VALUES (?,?,?,?,?)",
                             id, seller.getId(), staged[0], storage.contentType(java.nio.file.Path.of(staged[0])), proof.size());
-                    if (!markSold(c, id, buyer, staged[0], version)) throw new ConflictException("Refresh required");
-                } else {
-                    update(c, "UPDATE listings SET status=?, version=version+1, last_activity_at=NOW() WHERE listing_id=?", status, id);
+                    if (!markSold(c, id, buyer, staged[0], version)) throw new ConflictException(CHANGED);
+                } else if (!changeStatus(c, id, status, version)) {
+                    throw new ConflictException(CHANGED);
                 }
                 notified.addAll(recordChange(c, l, version + 1, status, firstSale ? buyer : null));
                 return new StatusResult(status, version + 1);
@@ -117,27 +118,25 @@ public class ListingActions extends ListingDAO {
         return notified;
     }
 
+    /**
+     * The daily expiry (section 14): every listing with no activity for 60 days becomes Expired, its seller is
+     * notified, and listing.status goes out from the event table after the commit. Each listing is its own
+     * transaction with the version check, so a seller editing it at the same moment wins and it is skipped.
+     * One listing failing is logged and the rest still run. Running it twice expires nothing new.
+     */
     public void expireInactiveListings() {
         int afterId = 0;
         while (true) {
             final int cursor = afterId;
-            List<Integer> ids = db.inTransaction(c -> {
-                var batch = new java.util.ArrayList<Integer>();
-                try (var ps = c.prepareStatement("SELECT listing_id FROM listings WHERE " + STALE
-                        + " AND listing_id > ? ORDER BY listing_id LIMIT 100")) {
-                    ps.setInt(1, cursor);
-                    try (var rows = ps.executeQuery()) { while (rows.next()) batch.add(rows.getInt(1)); }
-                }
-                return batch;
-            });
+            List<Integer> ids = db.inTransaction(c -> findStale(c, STALE_DAYS, cursor, 100));
             if (ids.isEmpty()) return;
             for (int id : ids) {
                 afterId = id;
                 try {
                     notifications.push(db.inTransaction(c -> {
                         Listing l = findForUpdate(c, id);
-                        if (l != null && update(c, "UPDATE listings SET status='EXPIRED',version=version+1 WHERE listing_id=? AND " + STALE, id) == 1) {
-                            return recordChange(c, l, l.getVersion()+1, ListingStatus.EXPIRED, null);
+                        if (l != null && expire(c, id, l.getVersion(), STALE_DAYS)) {
+                            return recordChange(c, l, l.getVersion() + 1, ListingStatus.EXPIRED, null);
                         }
                         return List.<Integer>of();
                     }));

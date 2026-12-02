@@ -136,6 +136,40 @@ public class ListingDAO extends BaseDAO<Listing> {
                 buyerId, proofPath, listingId, expectedVersion) == 1;
     }
 
+    /** A seller status change (section 14, Simultaneous changes): 0 rows when someone changed the listing first. */
+    public boolean changeStatus(Connection c, int listingId, ListingStatus status, int expectedVersion) throws SQLException {
+        return update(c, "UPDATE listings SET status = ?, version = version + 1, last_activity_at = NOW() "
+                + "WHERE listing_id = ? AND version = ?", status, listingId, expectedVersion) == 1;
+    }
+
+    // ----- daily expiry (section 14) -----
+
+    /** Not touched for this many days: the daily job marks it Expired. */
+    public static final int STALE_DAYS = 60;
+
+    /** Listings that can expire: not removed, not Sold or Expired, and no activity for the given number of days. */
+    private static final String STALE = "deleted_by_admin = FALSE AND status IN ('AVAILABLE','PENDING','INACTIVE') "
+            + "AND last_activity_at <= NOW() - INTERVAL ? DAY";
+
+    /** Up to limit stale listing ids after afterId, in id order, so the job can go through them in batches. */
+    public List<Integer> findStale(Connection c, int days, int afterId, int limit) throws SQLException {
+        List<Integer> ids = new ArrayList<>();
+        try (var ps = c.prepareStatement("SELECT listing_id FROM listings WHERE " + STALE
+                + " AND listing_id > ? ORDER BY listing_id LIMIT ?")) {
+            bind(ps, days, afterId, limit);
+            try (ResultSet rows = ps.executeQuery()) {
+                while (rows.next()) ids.add(rows.getInt(1));
+            }
+        }
+        return ids;
+    }
+
+    /** Marks one listing Expired, only if it is still the version that was read and still stale. */
+    public boolean expire(Connection c, int listingId, int expectedVersion, int days) throws SQLException {
+        return update(c, "UPDATE listings SET status = 'EXPIRED', version = version + 1 WHERE listing_id = ? AND version = ? AND "
+                + STALE, listingId, expectedVersion, days) == 1;
+    }
+
     /** Administrator removes a listing. It stays in the database (soft delete) so reports and reviews still point to it. */
     public boolean deleteByAdmin(Connection c, int listingId) throws SQLException {
         boolean changed = update(c, "UPDATE listings SET deleted_by_admin = TRUE, version = version + 1 WHERE listing_id = ?", listingId) == 1;

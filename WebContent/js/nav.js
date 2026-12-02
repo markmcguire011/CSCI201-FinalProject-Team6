@@ -12,12 +12,14 @@
  * It asks GET api/me who is logged in. That servlet answers {id, fullName, initials, role, unreadConversations,
  * unreadNotifications, ...} or 401 for a guest. Pages can wait for the same answer: const me = await Nav.ready;
  *
- * For members who can message, it keeps the WebSocket live/messages open: the unread count stays current on
- * every page, and each event is passed on as a "marketplace-message" event on window (messages.js uses them).
- *
- * Every page also keeps the live connection (ws .../live). Listing changes are re-sent as a
- * "marketplace-change" window event for the page to reload; the bell's unread count is handled here, and a
- * notice pops up when a new notification arrives.
+ * Every page keeps one live connection, the WebSocket ws .../live (section 14), guests included:
+ *   listing.created / listing.updated / listing.status / rating.updated
+ *       re-sent as a "marketplace-change" window event; detail is the event's data plus its type, so a page can
+ *       update in place (browse.js) or reload (profile, saved, the open pop-up)
+ *   message.new / message.read      the Messages count updates here, and each is re-sent as a "marketplace-message"
+ *       window event {type: "message" or "read", ...} for messages.js; "connected" is sent after every (re)connect
+ *   notification.new                the bell's count updates here, and a notice shows each new notification
+ * If the connection drops it reconnects after 2, 4, then 8 seconds, doubling up to every 30 seconds.
  */
 const Nav = (() => {
   // Page addresses. Change them here if a page has a different file name.
@@ -236,7 +238,8 @@ const Nav = (() => {
 
   // ----- the live connection -----
 
-  let delay = 2000, stopped = false, socket, timer, openedBefore = false;
+  const FIRST_RETRY_MS = 2000, MAX_RETRY_MS = 30000;
+  let delay = FIRST_RETRY_MS, stopped = false, socket, timer, openedBefore = false;
   const change = (data) => window.dispatchEvent(new CustomEvent("marketplace-change", { detail: data }));
 
   /** After a reconnect a push may have been missed while the connection was down. */
@@ -250,18 +253,34 @@ const Nav = (() => {
     address.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(address);
     socket.onopen = () => {
-      delay = 2000; change({});
+      delay = FIRST_RETRY_MS;
+      change({});   // something may have changed before the connection opened or while it was down: reload
       if (openedBefore && bell) resyncBell();
       openedBefore = true;
+      window.dispatchEvent(new CustomEvent("marketplace-message", { detail: { type: "connected" } }));
     };
     socket.onmessage = (e) => {
-      const event = JSON.parse(e.data);
-      if (["listing.created", "listing.updated", "listing.status"].includes(event.type)) change(event.data);
-      if (event.type === "review.created" || event.type === "rating.updated") change({});
-      if (event.type === "notification.unread") onUnreadPushed(event.data.count);
+      let event;
+      try { event = JSON.parse(e.data); } catch (err) { return; }
+      const data = event.data || {};
+      switch (event.type) {
+        case "listing.created": case "listing.updated": case "listing.status": case "rating.updated":
+          change({ ...data, type: event.type });
+          break;
+        case "message.new": case "message.read":
+          if (typeof data.unreadConversations === "number") setUnread(data.unreadConversations);
+          window.dispatchEvent(new CustomEvent("marketplace-message",
+            { detail: { ...data, type: event.type === "message.new" ? "message" : "read" } }));
+          break;
+        case "notification.new":
+          onUnreadPushed(data.count);
+          break;
+      }
     };
     socket.onclose = () => {
-      if (!stopped) { timer = setTimeout(connect, delay); delay = Math.min(8000, delay * 2); }
+      if (stopped) return;
+      timer = setTimeout(connect, delay);
+      delay = Math.min(MAX_RETRY_MS, delay * 2);
     };
   }
   window.addEventListener("pagehide", () => { stopped = true; clearTimeout(timer); socket?.close(); });
@@ -294,33 +313,6 @@ const Nav = (() => {
     }
   }
 
-  /** The live/messages socket. Reconnects with a growing wait (2 s up to 30 s) and says "connected" each time. */
-  function listen() {
-    let delay = 2000, timer, socket, stopped = false;
-    function connect() {
-      const address = new URL("live/messages", location.href);
-      address.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(address);
-      socket.onopen = () => {
-        delay = 2000;
-        window.dispatchEvent(new CustomEvent("marketplace-message", { detail: { type: "connected" } }));
-      };
-      socket.onmessage = (e) => {
-        const event = JSON.parse(e.data);
-        if (typeof event.unreadConversations === "number") setUnread(event.unreadConversations);
-        window.dispatchEvent(new CustomEvent("marketplace-message", { detail: event }));
-      };
-      socket.onclose = (e) => {
-        if (stopped || e.code === 1008) return;   // 1008: logged out, nothing to listen for
-        timer = setTimeout(connect, delay);
-        delay = Math.min(30000, delay * 2);
-      };
-    }
-    window.addEventListener("pagehide", () => { stopped = true; clearTimeout(timer); socket.close(); });
-    window.addEventListener("pageshow", (e) => { if (e.persisted) { stopped = false; connect(); } });
-    connect();
-  }
-
   // Draw the guest bar right away so the page never jumps, then update it once the user is known.
   const ready = new Promise((resolve) => {
     document.addEventListener("DOMContentLoaded", async () => {
@@ -328,7 +320,6 @@ const Nav = (() => {
       const me = await loadUser();
       if (me) render(me);
       resolve(me);
-      if (me && me.can && me.can.MESSAGE) listen();
     });
   });
 

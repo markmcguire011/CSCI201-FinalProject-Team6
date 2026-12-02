@@ -5,7 +5,8 @@ import edu.usc.marketplace.dao.NotificationDAO;
 import edu.usc.marketplace.model.Listing;
 import edu.usc.marketplace.model.ListingStatus;
 import edu.usc.marketplace.model.NotificationType;
-import edu.usc.marketplace.servlet.ListingEvents;
+import edu.usc.marketplace.live.BroadcastService;
+import edu.usc.marketplace.live.LiveEvent;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -13,11 +14,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.Map;
 
 /**
  * Creates in-app notifications and pushes the new unread count to the bell.
@@ -26,15 +23,6 @@ import java.util.logging.Logger;
  * change does. Callers collect who was notified and call push() after the transaction commits.
  */
 public class NotificationService {
-    private static final Logger LOG = Logger.getLogger(NotificationService.class.getName());
-
-    // ponytail: in-memory queue, a push lost to a restart is fine because every page loads the count from /api/me.
-    private static final ExecutorService PUSHER = Executors.newSingleThreadExecutor(task -> {
-        Thread t = new Thread(task, "notification-push");
-        t.setDaemon(true);
-        return t;
-    });
-
     private final NotificationDAO notifications;
 
     public NotificationService(Database db) {
@@ -77,28 +65,15 @@ public class NotificationService {
     }
 
     /**
-     * After the transaction commits: a background thread sends each user's new unread count to their open pages.
-     * Never throws, because the change it reports is already saved.
+     * After the transaction commits: sends notification.new with each user's new unread count to their open tabs
+     * (section 14). The count is read on a BroadcastService worker thread, and only for users with a tab open.
+     * Never throws, because the change it reports is already saved. A push lost to a restart is fine: every page
+     * loads the count from /api/me.
      */
     public void push(Collection<Integer> users) {
         for (int user : Set.copyOf(users)) {
-            if (!ListingEvents.isConnected(user)) continue;   // no open page; the next page load reads the count
-            try {
-                PUSHER.execute(() -> {
-                    try {
-                        ListingEvents.sendUnread(user, notifications.unreadCount(user));
-                    } catch (RuntimeException e) {
-                        LOG.log(Level.WARNING, "Could not push the unread count to user " + user, e);
-                    }
-                });
-            } catch (RejectedExecutionException e) {
-                return;   // the application is stopping
-            }
+            BroadcastService.sendToUser(user,
+                    () -> new LiveEvent("notification.new", Map.of("count", notifications.unreadCount(user))));
         }
-    }
-
-    /** Called when Tomcat stops the application. */
-    public static void shutdown() {
-        PUSHER.shutdownNow();
     }
 }

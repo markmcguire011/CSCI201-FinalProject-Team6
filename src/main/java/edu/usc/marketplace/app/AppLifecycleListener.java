@@ -1,8 +1,9 @@
 package edu.usc.marketplace.app;
 
 import edu.usc.marketplace.dao.Database;
+import edu.usc.marketplace.live.BroadcastService;
+import edu.usc.marketplace.live.ExpiryJob;
 import edu.usc.marketplace.service.Mailer;
-import edu.usc.marketplace.service.NotificationService;
 import edu.usc.marketplace.storage.FileStorageService;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
@@ -18,13 +19,18 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Enumeration;
 import java.util.Properties;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
  * Runs once when Tomcat starts the application, before any request:
- * reads WEB-INF/config.properties, opens the pool of 10 database connections, and sets up the upload folders.
- * When Tomcat stops the application, it closes the connections.
+ * reads WEB-INF/config.properties, opens the pool of 10 database connections, sets up the upload folders, and
+ * starts the background work of section 14: the live-update worker threads (BroadcastService), the delivery of
+ * listing events, and the daily expiry job (ExpiryJob, now and then every 24 hours).
+ * When Tomcat stops the application, it stops all of them and then closes the connections.
  *
  * config.properties:
  *   db.url=jdbc:mysql://localhost:3306/usc_marketplace?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Los_Angeles
@@ -34,10 +40,11 @@ import java.util.logging.Logger;
  *   mail.host, mail.port, mail.user, mail.password, mail.from      (optional; see Mailer)
  */
 @WebListener
-public class AppStartup implements ServletContextListener {
-    private static final Logger LOG = Logger.getLogger(AppStartup.class.getName());
+public class AppLifecycleListener implements ServletContextListener {
+    private static final Logger LOG = Logger.getLogger(AppLifecycleListener.class.getName());
     private Database db;
     private ListingJobs listingJobs;
+    private ScheduledExecutorService daily;
 
     @Override
     public void contextInitialized(ServletContextEvent event) {
@@ -63,18 +70,26 @@ public class AppStartup implements ServletContextListener {
         try {
             Path folder = Paths.get(uploadDir);
             FileStorageService.init(new FileStorageService(folder));
-            listingJobs = new ListingJobs(db);
             LOG.info("Uploads are saved in " + folder.toAbsolutePath());
         } catch (IOException e) {
             throw new IllegalStateException("Could not create the upload folder " + uploadDir + ". Check upload.dir.", e);
         }
+
+        BroadcastService.start();
+        listingJobs = new ListingJobs(db);
+        daily = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread t = new Thread(task, "daily-expiry");
+            t.setDaemon(true);
+            return t;
+        });
+        daily.scheduleAtFixedRate(new ExpiryJob(), 0, 24, TimeUnit.HOURS);
     }
 
     @Override
     public void contextDestroyed(ServletContextEvent event) {
+        if (daily != null) daily.shutdownNow();
         if (listingJobs != null) listingJobs.close();
-        edu.usc.marketplace.servlet.MessageSocket.shutdown();
-        NotificationService.shutdown();
+        BroadcastService.shutdown();
         if (db != null) db.shutdown();
         // Unregister the MySQL driver this application loaded, so Tomcat can unload it cleanly.
         ClassLoader appLoader = Thread.currentThread().getContextClassLoader();

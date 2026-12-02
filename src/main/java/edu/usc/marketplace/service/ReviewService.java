@@ -15,7 +15,8 @@ import edu.usc.marketplace.model.NotificationType;
 import edu.usc.marketplace.model.PublicReview;
 import edu.usc.marketplace.model.RatingSummary;
 import edu.usc.marketplace.model.Review;
-import edu.usc.marketplace.servlet.ListingEvents;
+import edu.usc.marketplace.live.BroadcastService;
+import edu.usc.marketplace.live.LiveEvent;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -98,7 +99,7 @@ public class ReviewService {
             return ratings.get(c, l.getSellerId());
         });
         notifications.push(List.of(seller[0]));
-        ListingEvents.publishRating(seller[0]);
+        publishRating(seller[0]);
         return rating;
     }
 
@@ -129,7 +130,12 @@ public class ReviewService {
             return r;
         });
         notifications.push(List.of(removed.getReviewerId()));
-        ListingEvents.publishRating(removed.getReviewedUserId());
+        publishRating(removed.getReviewedUserId());
+    }
+
+    /** A rating changed. Ratings are public, so every open tab hears it and reloads what shows it. */
+    private static void publishRating(int userId) {
+        BroadcastService.broadcastAll(new LiveEvent("rating.updated", Map.of("userId", userId)));
     }
 
     public static String profileLink(int userId) {

@@ -42,7 +42,7 @@ public final class Database {
         }
     }
 
-    /** Called once by AppStartup when Tomcat starts the application. */
+    /** Called once by AppLifecycleListener when Tomcat starts the application. */
     public static void init(Database db) {
         instance = db;
     }

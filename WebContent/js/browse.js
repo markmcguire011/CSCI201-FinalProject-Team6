@@ -1,3 +1,10 @@
+/*
+ * browse.js: the Browse page (sections 9 and 14).
+ *
+ * Live updates (events from nav.js): a new listing reloads the feed so it appears at the top, with a Live notice
+ * naming it ("Jordan just listed Bose QC45 headphones · $140"); a status change updates that card's badge in
+ * place and greys it out; anything else reloads the current page of results.
+ */
 (() => {
   const form = document.querySelector("#search");
   const cards = document.querySelector("#cards");
@@ -58,8 +65,25 @@
   };
   retry.onclick = load;
   window.addEventListener("popstate", () => { restore(); load(); });
-  window.addEventListener("marketplace-change", () => {
+  function reload() {
     clearTimeout(refreshTimer); refreshTimer = setTimeout(load, 80);
+  }
+
+  window.addEventListener("marketplace-change", async (e) => {
+    const d = e.detail || {};
+    if (d.type === "listing.status" && d.status) {
+      const shown = cards.querySelectorAll('[data-listing-id="' + Number(d.id) + '"]');
+      shown.forEach(card => ListingPopup.setCardStatus(card, d.status));
+      return;   // in place: the feed does not move under the user
+    }
+    if (d.type === "listing.created" && d.title) {
+      const me = await Nav.ready;
+      if (!me || me.id !== d.sellerId) {
+        const price = "$" + Number(d.price).toLocaleString("en-US");
+        Toast.show((d.sellerFirstName || "Someone") + " just listed " + d.title + " · " + price, "live");
+      }
+    }
+    reload();
   });
   restore(); load();
 })();
