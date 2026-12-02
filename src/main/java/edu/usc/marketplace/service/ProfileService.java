@@ -123,7 +123,7 @@ public class ProfileService {
         boolean owner = viewer != null && viewer.getId() == id;
         List<ListingCard> cards = listings.findBySeller(id, owner).stream().map(ListingCard::from).toList();
 
-        // TODO section 11 (Reviews): add the average rating, the number of reviews, and the reviews themselves.
+        // The rating and reviews come from GET /api/reviews?userId=N (section 13), which the Profile page loads alongside this.
         return new PublicProfile(user.getId(), user.getFullName(), accountTypeLabel(user.getAccountType()),
                 user.getCreatedAt() == null ? null : JOIN_MONTH.format(user.getCreatedAt()),
                 user.getBio(), ListingCard.photoUrl(user.getPhotoPath()), owner,

@@ -17,7 +17,7 @@ import java.util.Map;
  *
  *   GET  /api/messages?conversationId=7[&beforeId=120]  50 messages, oldest first. Answers {messages, hasMore}
  *   POST /api/messages  {"conversationId": 7, "body": "Is this still available?"}  Answers 201 with the saved Message.
- *        The message also reaches both people's open pages over the WebSocket /live/messages.
+ *        The message also reaches both people's open pages over the live connection /live (message.new).
  */
 @WebServlet("/api/messages")
 public class MessageServlet extends BaseServlet {

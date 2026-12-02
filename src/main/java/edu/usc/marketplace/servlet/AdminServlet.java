@@ -12,6 +12,7 @@ import edu.usc.marketplace.model.ReportReason;
 import edu.usc.marketplace.model.TargetType;
 import edu.usc.marketplace.model.User;
 import edu.usc.marketplace.service.AdminService;
+import edu.usc.marketplace.service.ReviewService;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,6 +27,7 @@ import java.util.List;
  *
  *   GET  /api/admin/reports                 the open reports, oldest first
  *   POST /api/admin/reports/{id}/resolve    body {"action": "HIDE_LISTING", "SUSPEND_7_DAYS", "SUSPEND_PERMANENT" or "DISMISS"}
+ *   POST /api/admin/reviews/{id}/delete     body {"reason": "..."}: removes a review (section 13)
  *
  * The role is read from the database on every request, not from the session, so an account that
  * stops being an administrator loses access right away.
@@ -40,6 +42,7 @@ public class AdminServlet extends BaseServlet {
     private transient ListingDAO listings;
     private transient UserDAO users;
     private transient AdminService admin;
+    private transient ReviewService reviewService;
 
     /** Used by Tomcat. */
     public AdminServlet() {
@@ -59,6 +62,7 @@ public class AdminServlet extends BaseServlet {
         if (listings == null) listings = new ListingDAO();
         if (users == null) users = new UserDAO();
         if (admin == null) admin = new AdminService();
+        if (reviewService == null) reviewService = new ReviewService();
     }
 
     /** One row of the Admin Dashboard: the report plus the names an administrator needs to judge it. */
@@ -81,6 +85,11 @@ public class AdminServlet extends BaseServlet {
         ReportAction action;
     }
 
+    /** What Remove review sends. */
+    private static final class DeleteReviewForm {
+        String reason;
+    }
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         requireAdministrator(req);
@@ -95,8 +104,19 @@ public class AdminServlet extends BaseServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         int adminId = requireAdministrator(req);
 
-        // /reports/{id}/resolve
+        // /reports/{id}/resolve or /reviews/{id}/delete
         String[] parts = req.getPathInfo() == null ? new String[0] : req.getPathInfo().split("/");
+        if (parts.length == 4 && parts[1].equals("reviews") && parts[3].equals("delete")) {
+            int reviewId;
+            try {
+                reviewId = Integer.parseInt(parts[2]);
+            } catch (NumberFormatException e) {
+                throw new NotFoundException(ReviewService.REVIEW_NOT_FOUND);
+            }
+            reviewService.deleteByAdmin(adminId, reviewId, readJson(req, DeleteReviewForm.class).reason);
+            sendJson(resp, java.util.Map.of("removed", true));
+            return;
+        }
         if (parts.length != 4 || !parts[1].equals("reports") || !parts[3].equals("resolve")) {
             throw new NotFoundException("Page not found.");
         }

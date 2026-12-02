@@ -162,6 +162,8 @@ const ListingPopup = (() => {
         drawHeart(saveButton, data.isSaved, l.title);
       }
     }
+    // The buyer of a Sold listing who has not reviewed it yet (section 13).
+    if (data.canReview) actions.append(button("Review seller", () => { location.href = "review.html?listing=" + l.id; }));
     action("Report listing",p.reportReason,() => ReportDialog.open("LISTING",l.id,l.title));
     if (p.canChangeStatus) panel.append(statusForm(data));
   }
@@ -201,7 +203,8 @@ const ListingPopup = (() => {
   function card(l, me, onSavedChange) {
     const available = l.available !== false;
     const el = node("article");
-    el.className = "card" + (l.status === "SOLD" && available ? " sold" : "") + (available ? "" : " unavailable");
+    el.className = "card" + (available ? "" : " unavailable");
+    el.dataset.listingId = l.listingId;
     if (l.firstPhotoUrl) {
       const img = node("img"); img.src = l.firstPhotoUrl; img.alt = ""; img.loading = "lazy"; el.append(img);
     } else {
@@ -213,13 +216,10 @@ const ListingPopup = (() => {
       const price = node("p"); price.className = "card-price-row";
       const amount = node("span", "$" + l.priceDollars); amount.className = "card-price";
       price.append(amount);
-      if (l.status === "SOLD" || l.status === "PENDING") {
-        const badge = node("span", label(l.status)); badge.className = "status-badge status-" + l.status.toLowerCase();
-        price.append(badge);
-      }
       const meta = node("p", [l.category, l.sellerFirstName, new Date(l.createdAt).toLocaleDateString()].join(" · "));
       meta.className = "card-meta";
       body.append(title, price, meta);
+      setCardStatus(el, l.status);
     } else {
       const title = node("p", l.title); title.className = "card-title";
       const note = node("span", "No longer available"); note.className = "status-badge";
@@ -230,6 +230,25 @@ const ListingPopup = (() => {
     return el;
   }
 
+  /**
+   * Shows a status on a card in place (section 14): a Pending, Sold, Inactive, Expired or Removed badge, and the
+   * card greys out once the listing can no longer be bought. Used when the card is drawn and when a live
+   * listing.status event arrives, so the feed does not jump.
+   */
+  function setCardStatus(el, status) {
+    const row = el.querySelector(".card-price-row");
+    if (!row || !status) return;
+    const old = row.querySelector(".status-badge");
+    if (old) old.remove();
+    el.classList.toggle("sold", ["SOLD", "INACTIVE", "EXPIRED", "REMOVED"].includes(status));
+    if (status !== "AVAILABLE") {
+      const badge = node("span", label(status)); badge.className = "status-badge status-" + status.toLowerCase();
+      row.append(badge);
+    }
+    const title = el.querySelector(".listing-open");
+    if (title) title.disabled = status === "REMOVED";   // its pop-up would only say it is unavailable
+  }
+
   window.addEventListener("marketplace-change", e => {
     const d = e.detail || {};
     if (openId && (!d.id || (d.id === openId && (!d.version || version == null || d.version > version)))) refresh();
@@ -238,5 +257,5 @@ const ListingPopup = (() => {
     const id = Number(new URLSearchParams(location.search).get("listing"));
     if (Number.isSafeInteger(id) && id > 0) open(id,null);
   });
-  return {open,save,label,signIn,heart,card};
+  return {open,save,label,signIn,heart,card,setCardStatus};
 })();

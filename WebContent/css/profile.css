@@ -207,3 +207,101 @@
     flex: 1 1 auto;
   }
 }
+
+/* ----- ratings and reviews (section 13) ----- */
+
+.profile-rating {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.profile-rating .stars,
+.review-card .stars {
+  color: #c99700;             /* gold */
+  letter-spacing: 1px;
+}
+
+.profile-reviews {
+  margin-top: 32px;
+}
+
+.review-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.review-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+.review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.review-head a {
+  color: var(--cardinal);
+  font-weight: 600;
+}
+
+.review-meta {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 2px 0 0;
+}
+
+.review-comment {
+  margin: 8px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.review-card .btn {
+  margin-top: 10px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+/* Review page: five stars, highest first in the markup and shown right to left, so ~ can light every lower star. */
+.star-picker {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  gap: 4px;
+}
+
+.star-picker input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.star-picker label {
+  font-size: 36px;
+  line-height: 1;
+  color: #cfcfcf;
+  cursor: pointer;
+  margin: 0;
+  font-weight: 400;
+}
+
+.star-picker input:checked ~ label,
+.star-picker label:hover,
+.star-picker label:hover ~ label {
+  color: #c99700;
+}
+
+.star-picker input:focus-visible + label {
+  outline: 2px solid var(--cardinal);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

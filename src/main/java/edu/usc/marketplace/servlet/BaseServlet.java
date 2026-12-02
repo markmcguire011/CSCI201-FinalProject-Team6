@@ -49,7 +49,7 @@ public abstract class BaseServlet extends HttpServlet {
     public static final String GENERIC_ERROR = "Something went wrong. Please try again.";
 
     /** One shared, thread-safe Gson. Dates are sent as text like "2026-11-22T10:15:30". */
-    protected static final Gson GSON = new GsonBuilder()
+    public static final Gson GSON = new GsonBuilder()
             .disableHtmlEscaping()
             .registerTypeAdapter(LocalDateTime.class, new LocalDateTimeAdapter())
             .create();

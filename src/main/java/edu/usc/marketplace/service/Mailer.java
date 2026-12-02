@@ -65,7 +65,7 @@ public final class Mailer {
         }
     }
 
-    /** Called once by AppStartup with the settings from config.properties. */
+    /** Called once by AppLifecycleListener with the settings from config.properties. */
     public static void init(Mailer mailer) {
         instance = mailer;
     }

@@ -10,6 +10,7 @@ public class Review extends BaseEntity {
     private boolean anonymous;
     private boolean deletedByAdmin;
     private String reviewerName;   // null when anonymous
+    private String listingTitle;   // the sale the review is about
 
     public int getListingId() {
         return listingId;
@@ -73,6 +74,14 @@ public class Review extends BaseEntity {
 
     public void setReviewerName(String reviewerName) {
         this.reviewerName = reviewerName;
+    }
+
+    public String getListingTitle() {
+        return listingTitle;
+    }
+
+    public void setListingTitle(String listingTitle) {
+        this.listingTitle = listingTitle;
     }
 
 }

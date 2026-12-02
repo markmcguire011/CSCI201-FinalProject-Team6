@@ -44,7 +44,7 @@ public class FileStorageService {
         this.privateDir = Files.createDirectories(privateDir).toAbsolutePath().normalize();
     }
 
-    /** Called once by AppStartup. */
+    /** Called once by AppLifecycleListener. */
     public static void init(FileStorageService storage) {
         instance = storage;
     }

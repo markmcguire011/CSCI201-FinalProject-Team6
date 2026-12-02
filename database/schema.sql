@@ -193,3 +193,28 @@ CREATE TABLE IF NOT EXISTS payment_proofs (
   FOREIGN KEY (listing_id) REFERENCES listings(listing_id),
   FOREIGN KEY (uploader_id) REFERENCES users(user_id)
 );
+
+-- Section 13: who removed a review, when, and why. Does nothing when the columns are already there.
+SET @add_review_delete = (SELECT IF(COUNT(*) = 0,
+  'ALTER TABLE reviews ADD COLUMN deleted_at DATETIME, ADD COLUMN deleted_by INT, ADD COLUMN delete_reason VARCHAR(300), ADD CONSTRAINT fk_reviews_deleted_by FOREIGN KEY (deleted_by) REFERENCES users (user_id)',
+  'DO 0') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'reviews' AND column_name = 'deleted_at');
+PREPARE add_review_delete FROM @add_review_delete;
+EXECUTE add_review_delete;
+DEALLOCATE PREPARE add_review_delete;
+
+-- Section 13: each user's running star total and review count, so a profile reads its rating without averaging.
+SET @add_rating = (SELECT IF(COUNT(*) = 0,
+  'ALTER TABLE users ADD COLUMN rating_sum INT NOT NULL DEFAULT 0, ADD COLUMN rating_count INT NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'rating_sum');
+PREPARE add_rating FROM @add_rating;
+EXECUTE add_rating;
+DEALLOCATE PREPARE add_rating;
+
+-- Recount from the reviews, so reviews written before these columns existed are included. Safe to run again.
+-- The WHERE names a key so MySQL Workbench's safe-update mode allows it.
+UPDATE users u SET
+  rating_sum   = (SELECT COALESCE(SUM(stars), 0) FROM reviews r WHERE r.reviewed_user_id = u.user_id AND r.deleted_by_admin = FALSE),
+  rating_count = (SELECT COUNT(*) FROM reviews r WHERE r.reviewed_user_id = u.user_id AND r.deleted_by_admin = FALSE)
+WHERE u.user_id > 0;
